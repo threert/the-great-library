@@ -1,0 +1,13 @@
+{
+  "name": "The Great Library",
+  "id": "app.threert.greatlibrary",
+  "version": "0.1.0",
+  "build": 1,
+  "description": "A library of 78,572 books, one for every text of Project Gutenberg, every spine its own and all of them in memory.",
+  "renderer": "hybrid",
+  "entry": "src/main.ts",
+  "assets": "assets",
+  "resolution": 1080,
+  "enhances": ["memory.footprint", "memory.footprint.gpu"],
+  "input": { "keyboard": { "needs": ["input.text", "input.pointer"] } }
+}

@@ -1,0 +1,71 @@
+// What the program says, in the reader's language.
+const zh = /^zh/i.test((globalThis as any).VIEW?.lang ?? navigator.language ?? "en");
+const n = (x: number) => x.toLocaleString("en-US");
+export const say = zh
+  ? {
+      title: "大图书馆",
+      sub: (b: number) => `古登堡计划全部 ${n(b)} 部书，每部一册，书脊各不相同`,
+      memory: "进程内存占用",
+      textures: "书脊贴图占用",
+      line: "4 GiB，32 位的上限",
+      spines: (g: string, l: number, s: number) => `书脊贴图 ${g} GiB：${l} 张 ${s} × ${s}，全部常驻`,
+      printed: (a: string, b: string) => `已印书脊 ${a} / ${b} GiB，贴图空间一次备好`,
+      rest: (g: string) => `几何、光线加速结构、画面与程序 ${g} GiB`,
+      filling: (a: number, b: number) => `正在印制书脊并上架　${n(a)} / ${n(b)}`,
+      place: (t: number, p: number, s: number, id: number) => `第 ${t} 层　第 ${p} 架　第 ${s} 格　Gutenberg №${id}`,
+      keys: [
+        ["拖动", "环顾"],
+        ["W A S D  Q E", "行走、降、升"],
+        ["点击书脊", "飞到书前"],
+        ["/", "检索书名或作者"],
+        ["空格", "随便抽一本"],
+        ["C", "对照 4 GiB 预算"],
+        ["1 – 4", "晨、午、昏、夜"],
+        ["H", "隐藏界面"],
+      ],
+      back: [
+        ["Esc", "退回原处"],
+        ["空格", "随便抽一本"],
+        ["C", "对照 4 GiB 预算"],
+      ],
+      left: "4 GiB 的进程（模拟）",
+      kind: "，已从宽",
+      right: "全部常驻",
+      density: (p: number) => `书脊每米 ${n(p)} 像素`,
+      search: "输入书名或作者，回车前往",
+      none: "没有找到",
+    }
+  : {
+      title: "The Great Library",
+      sub: (b: number) => `All ${n(b)} texts of Project Gutenberg, one volume each, no two spines alike`,
+      memory: "Memory in use by this process",
+      textures: "Memory in use by the spines",
+      line: "4 GiB, the limit of 32 bits",
+      spines: (g: string, l: number, s: number) => `Spines ${g} GiB: ${l} textures of ${s} × ${s}, all resident`,
+      printed: (a: string, b: string) => `Spines printed ${a} / ${b} GiB, room for all taken at once`,
+      rest: (g: string) => `Geometry, ray tracing structures, frame and program ${g} GiB`,
+      filling: (a: number, b: number) => `Printing and shelving   ${n(a)} / ${n(b)}`,
+      place: (t: number, p: number, s: number, id: number) => `Tier ${t}   Press ${p}   Shelf ${s}   Gutenberg №${id}`,
+      keys: [
+        ["Drag", "look around"],
+        ["W A S D  Q E", "walk, sink, rise"],
+        ["Click a spine", "go to the book"],
+        ["/", "find a title or author"],
+        ["Space", "any book"],
+        ["C", "compare with 4 GiB"],
+        ["1 – 4", "morning to night"],
+        ["H", "hide this"],
+      ],
+      back: [
+        ["Esc", "go back"],
+        ["Space", "any book"],
+        ["C", "compare with 4 GiB"],
+      ],
+      left: "A process of 4 GiB (simulated)",
+      kind: ", generously",
+      right: "All resident",
+      density: (p: number) => `${n(p)} pixels per metre of spine`,
+      search: "Type a title or an author, Enter to go there",
+      none: "Nothing found",
+    };
+export const HAN_FACE = zh ? `"Songti SC", "Noto Serif SC", serif` : `"EB Garamond", "Noto Serif SC", serif`;

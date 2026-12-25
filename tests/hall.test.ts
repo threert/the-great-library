@@ -1,0 +1,192 @@
+// node --test tests/hall.test.ts: the shelves, the printing plan, pointing at books, and the ways through the hall.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import * as THREE from "three/webgpu";
+import { ALONG, BASE, BAY, BOARD, CASE_W, DEPTH, GALLERY, L, ROWS, TIER, W, cases } from "../src/plan.ts";
+import { pack, shelve, spineWidth, type Book } from "../src/shelve.ts";
+import { Finder } from "../src/find.ts";
+import { Reader, behind } from "../src/walk.ts";
+import { SECONDS, Take } from "../src/take.ts";
+import { rng } from "../src/rng.ts";
+
+const cat = JSON.parse(readFileSync(new URL("../assets/catalog.json", import.meta.url), "utf8")),
+  all = cases(),
+  { books } = shelve(cat, all),
+  SIZE = 4096,
+  PPM = 2048,
+  ends = pack(books, SIZE, PPM),
+  finder = new Finder(cat, books, all);
+
+test("every text has one book, and every book a place on a shelf", () => {
+  assert.equal(books.length, cat.titles.length);
+  assert.equal(new Set(books.map(b => b.n)).size, books.length);
+  const shelves = new Map<string, Book[]>(),
+    per = new Map(all.map(c => [c, 0]));
+  for (const b of books) per.set(b.at, per.get(b.at)! + 1);
+  assert.ok(Math.min(...per.values()) > 300, "a case is all but empty");
+  const heights = new Set(books.slice(0, 4000).map(b => (b.h / ROWS[b.row]!).toFixed(2)));
+  assert.ok(heights.size > 12, "the books are all alike in height");
+  for (const b of books) {
+    const k = `${all.indexOf(b.at)}/${b.row}`;
+    (shelves.get(k) ?? shelves.set(k, []).get(k)!).push(b);
+  }
+  for (const [k, l] of shelves) {
+    let floor = BASE + BOARD;
+    for (let r = 0; r < l[0]!.row; r++) floor += ROWS[r]! + BOARD;
+    for (const b of l) {
+      const c = Math.cos(b.turn),
+        s = Math.sin(b.turn),
+        xs = [0, b.w * c, -b.h * s, b.w * c - b.h * s].map(x => b.x + x),
+        ys = [0, b.w * s, b.h * c, b.w * s + b.h * c].map(y => b.y + y);
+      assert.ok(
+        Math.min(...xs) > -CASE_W / 2 - 0.02 && Math.max(...xs) < CASE_W / 2 + 0.02,
+        `${k}: ${cat.titles[b.n]} stands out at the side`,
+      );
+      assert.ok(
+        Math.min(...ys) > floor - 0.002 && Math.max(...ys) < floor + ROWS[b.row]! + 0.001,
+        `${k}: ${cat.titles[b.n]} does not fit in height`,
+      );
+      assert.ok(b.d + b.back < DEPTH, "too deep");
+    }
+    const up = l.filter(b => b.turn === 0).sort((a, b) => a.x - b.x);
+    for (let i = 1; i < up.length; i++)
+      assert.ok(up[i]!.x >= up[i - 1]!.x + up[i - 1]!.w - 1e-6, `${k}: two books in one place`);
+  }
+});
+
+test("no two spines share a texel", () => {
+  assert.equal(ends.at(-1), books.length);
+  let layer = 0;
+  const taken = new Uint8Array((SIZE / 2) ** 2);
+  for (let i = 0; i < books.length; i++) {
+    if (i === ends[layer]) {
+      layer++;
+      taken.fill(0);
+      if (layer % 16) {
+        i = ends[layer]! - 1;
+        if (layer === ends.length - 1) break;
+        continue;
+      }
+    } // Every sixteenth layer in full.
+    const b = books[i]!;
+    assert.equal(b.layer, layer);
+    const x1 = b.u + spineWidth(b) * PPM,
+      y1 = b.v + b.h * PPM;
+    assert.ok(b.u >= 0 && b.v >= 0 && x1 <= SIZE && y1 <= SIZE, "off the page");
+    for (let y = Math.ceil(b.v / 2); y < Math.floor(y1 / 2); y++)
+      for (let x = Math.ceil(b.u / 2); x < Math.floor(x1 / 2); x++) {
+        const k = y * (SIZE / 2) + x;
+        assert.ok(!taken[k], `layer ${layer}: two spines overlap`);
+        taken[k] = 1;
+      }
+  }
+});
+
+test("a ray finds the book it points at, from near and from across the court", () => {
+  const r = rng(5);
+  let far = 0,
+    tried = 0;
+  for (let i = 0; i < 1500; i++) {
+    const b = books[Math.floor(r() * books.length)]!,
+      { at, out } = Finder.spine(b),
+      eye = at.clone().addScaledVector(out, 0.3 + r());
+    eye.y += (r() - 0.5) * 0.1;
+    assert.equal(finder.pick(new THREE.Ray(eye, at.clone().sub(eye).normalize()))?.n, b.n, cat.titles[b.n]);
+    // Over the railing and under the arch, in the middle of a bay.
+    if (Math.abs(b.x) < 1.2 && b.row >= 3 && b.row < 7) {
+      const e = at.clone().addScaledVector(out, GALLERY + 5);
+      tried++;
+      if (finder.pick(new THREE.Ray(e, at.clone().sub(e).normalize()))?.n === b.n) far++;
+    }
+  }
+  assert.equal(far, tried);
+});
+
+test("titles and authors are found", () => {
+  for (const [q, title, author] of [
+    ["pride and prejudice", /^Pride and Prejudice/i, /Austen/],
+    ["melville whale", /Whale/i, /Melville/],
+    ["红楼", /红楼|紅樓/, /./],
+    ["bronte jane eyre", /Jane Eyre/i, /Bront/],
+  ] as const) {
+    const b = finder.search(q)[0];
+    if (q === "红楼" && !b) continue;
+    assert.ok(b, q);
+    assert.match(cat.titles[b.n], title);
+    assert.match(cat.authors[cat.author[b.n]], author);
+  }
+  assert.deepEqual(finder.search("qqqqzzzz"), []);
+});
+
+test("a flight goes through the arches, never through iron or books", () => {
+  const r = rng(9),
+    camera = new THREE.PerspectiveCamera(58, 1.78, 0.04, 90),
+    reader = new Reader(camera);
+  reader.set({ eye: new THREE.Vector3(0.4, 1.75, L / 2 - 0.6), look: new THREE.Vector3(0, 5, 0), fov: 60 });
+  const bad: string[] = [];
+  for (let i = 0; i < 400; i++) {
+    const b = books[Math.floor(r() * books.length)]!;
+    reader.at = undefined;
+    reader.open(b);
+    const p = camera.position,
+      from = p.clone();
+    while (reader.flight) {
+      reader.step(1 / 60);
+      const bx = Math.abs(p.x) - W / 2,
+        bz = Math.abs(p.z) - L / 2,
+        d = Math.max(bx, bz),
+        y = ((p.y % TIER) + TIER) % TIER,
+        tier = Math.floor(p.y / TIER);
+      if (d > GALLERY + 0.02) {
+        bad.push(`${i} in the books ${d.toFixed(2)}`);
+        break;
+      }
+      if (Math.abs(d) < 0.15) {
+        const t = bx > bz ? p.z / BAY + (ALONG % 2 ? 0.5 : 0) : p.x / BAY,
+          q = ((t % 1) + 1) % 1,
+          c = Math.min(q, 1 - q) * BAY;
+        if (c < 0.25 || y > 3.05 || (tier && y < 1.0)) {
+          bad.push(
+            `${i} column ${c.toFixed(2)} y ${y.toFixed(2)} tier ${tier} from ${from.toArray().map(v => v.toFixed(1))} to ${p.toArray().map(v => v.toFixed(1))}`,
+          );
+          break;
+        }
+      }
+      if (d > 0.3 && (y < 0.3 || y > 3.6)) {
+        bad.push(`${i} floor y ${y.toFixed(2)} d ${d.toFixed(2)}`);
+        break;
+      }
+    }
+    while (reader.flight) reader.step(1 / 60);
+  }
+  assert.deepEqual(bad.slice(0, 12), [], `${bad.length} of 400`);
+});
+
+test("the film goes through the arches, keeps clear of iron, books and tables, and never jumps", () => {
+  const take = new Take();
+  let last = take.pose(0),
+    gone = 0;
+  for (let i = 1; i <= SECONDS * 30; i++) {
+    const t = i / 30,
+      p = take.pose(t),
+      { x, y, z } = p.eye,
+      deep = behind(p.eye),
+      storey = y - Math.floor(y / TIER) * TIER,
+      at = `${t.toFixed(1)} s: ${[x, y, z].map(v => v.toFixed(2))}`;
+    assert.ok(GALLERY - deep > 0.2, `${at} touches the books`);
+    if (deep > -0.35) assert.ok(storey > 1.15 && storey < 2.85, `${at} is in a railing or an arch`);
+    if (Math.abs(deep) < 0.35) {
+      const side = Math.abs(x) - W / 2 > Math.abs(z) - L / 2,
+        from = (((side ? z / BAY + 0.5 : x / BAY) % 1) + 1) % 1;
+      assert.ok(Math.min(from, 1 - from) * BAY > 0.7, `${at} is in a column`);
+    }
+    if (deep <= -0.35 && y < 1.9) assert.ok(Math.abs(x) < 1.5 && y > 1.2, `${at} is among the tables`);
+    const speed = p.eye.distanceTo(last.eye) * 30,
+      turn = (p.look.clone().sub(p.eye).angleTo(last.look.clone().sub(last.eye)) * 30 * 180) / Math.PI;
+    assert.ok(speed < 5 && turn < 45, `${at} goes ${speed.toFixed(1)} m/s and turns ${turn.toFixed(0)} degrees/s`);
+    gone += speed / 30;
+    last = p;
+  }
+  assert.ok(gone > 60, `${gone.toFixed(0)} m`);
+});

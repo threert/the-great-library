@@ -1,0 +1,99 @@
+# The Great Library
+
+[中文](README.zh.md)
+
+A cast-iron library of five storeys with 78,572 books on its shelves, one for every text in Project Gutenberg's catalogue. Every spine has its own title, author, shelf mark, binding and wear, and all of them are in memory at once: 242 textures of 4096 × 4096, 10.08 GiB.
+
+![The hall by day, with the memory in use at the lower left](docs/hall.jpg)
+
+It is a three.js scene for [ThreeRT](https://github.com/meshy-dev/ThreeRT), which runs three.js without a browser, on native WebGPU with ray-traced light. The program takes 13 to 15 GiB. A 32-bit process ends at 4. The figure at the lower left is what the operating system counts for this process, not an estimate.
+
+| | |
+|---|---|
+| ![A shelf of Lewis Carroll](docs/shelf.jpg) | ![A reading table at night](docs/night.jpg) |
+
+## Run it
+
+You need [Node](https://nodejs.org) 24, [Rust](https://rustup.rs), and a computer with hardware ray tracing and enough memory. It has been tested on one machine only: an Apple M5 with 32 GB, macOS.
+
+```sh
+git clone https://github.com/doodlewind/the-great-library && cd the-great-library
+tools/setup.sh                 # clones ThreeRT next to it and builds it, a few minutes; or give it a checkout you have
+tools/play.sh                  # the full library, 13 to 15 GiB
+tools/play.sh '{ppm:1536}'     # coarser spines, about 9 GiB
+tools/play.sh '{ppm:1024}'     # about 6 GiB
+```
+
+ThreeRT must be at `1847502f` (25 December 2026) or later, which has `ThreeRT.memory` and room for this many lamps.
+
+Left alone, the camera walks through the hall by itself. Touch a key or the mouse and it is yours.
+
+| Key | |
+|---|---|
+| Drag, wheel | Look around, zoom |
+| W A S D, Q E, Shift | Walk, down and up, faster |
+| Click a spine | Fly to the book; click elsewhere or press Esc to go back |
+| / | Search for a title or an author, Enter to go there |
+| Space | Any book |
+| C | Compare with a budget of 4 GiB; the line can be dragged |
+| 1 – 4 | Morning, noon, dusk, night |
+| H | Hide the text |
+
+The text on the screen is English, or Chinese on a Chinese system.
+
+## Where the memory goes
+
+| | |
+|---|---|
+| Colour and gilding of the spines (BC7 with mipmaps) | 5.04 GiB |
+| Relief of the spines (BC5 with mipmaps) | 5.04 GiB |
+| Geometry, ray tracing structures, frame buffers, program | 2.7 – 5.0 GiB, depending on where you stand |
+
+The files on disk are only 24 MB. The GPU prints the spines at the start, one texture after the other, 2,048 pixels for a metre, and compresses them. That takes about ten seconds in a window, and you can already look around.
+
+Everything stays resident, so any book is sharp the moment you look at it, however fast the camera flies. Streaming could show the near books just as sharply with far less memory. It would have to load while you fly.
+
+**The comparison (C) is a simulation**, and says so on the screen. Its left half may use only the second mipmap, 1,024 pixels for a metre, with which the spines would take 2.5 GiB. That is generous: the rest of the scene needs at least 2.7 GiB, so a process of 4 GiB would have room for about 730 pixels for a metre.
+
+## How fast it is
+
+On the Apple M5, 1080p output, ray tracing on: 25 – 33 ms for a frame (30 – 40 a second), drawn at 0.58 of the size and scaled up. The slowest frames took 34 – 64 ms, and about 80 ms while the spines were being printed.
+
+## The film
+
+```sh
+tools/film.sh music.flac       # 80 seconds in one take, 1080p, 30 pictures a second; needs ffmpeg
+```
+
+The path, the typing and the nightfall are in `src/take.ts`. The film is drawn picture by picture and takes longer than it lasts, so it shows the quality, not the speed.
+
+## The code
+
+| | |
+|---|---|
+| `src/plan.ts` | The measures of the building |
+| `src/shelve.ts` | Where every book stands and how it is bound |
+| `src/spines.ts`, `spines.wgsl.ts`, `glyphs.ts` | Printing the spines on the GPU |
+| `src/books.ts` | The books as geometry, near and far |
+| `src/hall.ts`, `kit.ts`, `furnish.ts`, `materials.ts` | Iron, wood, stone, furniture |
+| `src/sky.ts`, `air.ts` | The time of day, dust in the light, exposure |
+| `src/main.ts` | Lamps, input, and what happens in each frame |
+
+```sh
+node --test tests/hall.test.ts                     # shelving, picking, searching, the paths of the camera
+node_modules/.bin/tsc -p .
+tools/still.sh court '{view:"court"}' 1920x1080    # a picture, out/court.png
+tools/wall.sh '{view:"court"}'                     # the time for a frame
+```
+
+## Licence and sources
+
+The code is [MIT](LICENSE). The files in `assets/` come from others:
+
+| | |
+|---|---|
+| `catalog.json` | Made by `bake/catalog.py` from the metadata of [Project Gutenberg](https://www.gutenberg.org/ebooks/offline_catalogs.html), which is CC0. No text of any book is included. |
+| `models/`, `tex/` | Scans from [Poly Haven](https://polyhaven.com), CC0, some of them scaled down: *Gallinera Chair*, *Marble Bust 01*, *European Walnut Veneer 04*, *Walnut Veneer 02*, *Herringbone Parquet*, *Leather Red 03*, *Marble 01* |
+| `fonts/` | Cinzel, EB Garamond, IM Fell English SC, Josefin Sans, Libre Baskerville, Limelight, Noto Serif SC (only the characters used), Old Standard, Playfair Display, UnifrakturMaguntia: SIL Open Font License, with the notice of each in `fonts/licenses/` |
+
+Project Gutenberg is a registered trademark of the Project Gutenberg Literary Archive Foundation, which has nothing to do with this project.
