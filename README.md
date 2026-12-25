@@ -17,7 +17,7 @@ It is a three.js scene for [ThreeRT](https://github.com/meshy-dev/ThreeRT), whic
 You need [Node](https://nodejs.org) 24, [Rust](https://rustup.rs), and a computer with hardware ray tracing and enough memory. It has been tested on one machine only: an Apple M5 with 32 GB, macOS.
 
 ```sh
-git clone https://github.com/doodlewind/the-great-library && cd the-great-library
+git clone https://github.com/threert/the-great-library && cd the-great-library
 tools/setup.sh                 # clones ThreeRT next to it and builds it, a few minutes; or give it a checkout you have
 tools/play.sh                  # the full library, 13 to 15 GiB
 tools/play.sh '{ppm:1536}'     # coarser spines, about 9 GiB

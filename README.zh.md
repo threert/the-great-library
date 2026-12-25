@@ -17,7 +17,7 @@
 需要 [Node](https://nodejs.org) 24、[Rust](https://rustup.rs)，以及支持硬件光追、内存足够的电脑。目前只在一台机器上测过：Apple M5、32 GB、macOS。
 
 ```sh
-git clone https://github.com/doodlewind/the-great-library && cd the-great-library
+git clone https://github.com/threert/the-great-library && cd the-great-library
 tools/setup.sh                 # 在旁边克隆并构建 ThreeRT，要几分钟，也可以传入已有的 ThreeRT 目录
 tools/play.sh                  # 完整的图书馆，13 – 15 GiB
 tools/play.sh '{ppm:1536}'     # 书脊精度低一些，约 9 GiB
