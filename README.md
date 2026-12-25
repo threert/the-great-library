@@ -62,10 +62,10 @@ On the Apple M5, 1080p output, ray tracing on: 25 – 33 ms for a frame (30 – 
 ## The film
 
 ```sh
-tools/film.sh music.flac       # 80 seconds in one take, 1080p, 30 pictures a second; needs ffmpeg
+tools/film.sh music.flac       # 30 seconds, 1080p, 60 pictures a second; needs ffmpeg
 ```
 
-The path, the typing and the nightfall are in `src/take.ts`. The film is drawn picture by picture and takes longer than it lasts, so it shows the quality, not the speed.
+One take through the hall, then ThreeRT's mark. The path, the typing and the nightfall are in `src/take.ts`, the mark is in `tools/outro.ts`. The film is drawn picture by picture and takes longer than it lasts, so it shows the quality, not the speed.
 
 ## The code
 

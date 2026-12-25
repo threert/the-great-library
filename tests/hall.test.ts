@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as THREE from "three/webgpu";
-import { ALONG, BASE, BAY, BOARD, CASE_W, DEPTH, GALLERY, L, ROWS, TIER, W, cases } from "../src/plan.ts";
+import { ALONG, BASE, BAY, BOARD, CASE_W, DEPTH, GALLERY, L, ROWS, TIER, W, cases, ladders } from "../src/plan.ts";
 import { pack, shelve, spineWidth, type Book } from "../src/shelve.ts";
 import { Finder } from "../src/find.ts";
 import { Reader, behind } from "../src/walk.ts";
@@ -165,10 +165,11 @@ test("a flight goes through the arches, never through iron or books", () => {
 
 test("the film goes through the arches, keeps clear of iron, books and tables, and never jumps", () => {
   const take = new Take();
+  const steps = ladders(all).map(m => m.invert());
   let last = take.pose(0),
     gone = 0;
-  for (let i = 1; i <= SECONDS * 30; i++) {
-    const t = i / 30,
+  for (let i = 1; i <= SECONDS * 60; i++) {
+    const t = i / 60,
       p = take.pose(t),
       { x, y, z } = p.eye,
       deep = behind(p.eye),
@@ -182,10 +183,14 @@ test("the film goes through the arches, keeps clear of iron, books and tables, a
       assert.ok(Math.min(from, 1 - from) * BAY > 0.7, `${at} is in a column`);
     }
     if (deep <= -0.35 && y < 1.9) assert.ok(Math.abs(x) < 1.5 && y > 1.2, `${at} is among the tables`);
-    const speed = p.eye.distanceTo(last.eye) * 30,
-      turn = (p.look.clone().sub(p.eye).angleTo(last.look.clone().sub(last.eye)) * 30 * 180) / Math.PI;
-    assert.ok(speed < 5 && turn < 45, `${at} goes ${speed.toFixed(1)} m/s and turns ${turn.toFixed(0)} degrees/s`);
-    gone += speed / 30;
+    for (const m of steps) {
+      const q = p.eye.clone().applyMatrix4(m);
+      assert.ok(q.y < 0 || q.y > TIER || Math.abs(q.x) > 0.4 || q.z > 0.95 - 0.2 * q.y, `${at} is on a ladder`);
+    }
+    const speed = p.eye.distanceTo(last.eye) * 60,
+      turn = (p.look.clone().sub(p.eye).angleTo(last.look.clone().sub(last.eye)) * 60 * 180) / Math.PI;
+    assert.ok(speed < 12 && turn < 110, `${at} goes ${speed.toFixed(1)} m/s and turns ${turn.toFixed(0)} degrees/s`);
+    gone += speed / 60;
     last = p;
   }
   assert.ok(gone > 60, `${gone.toFixed(0)} m`);

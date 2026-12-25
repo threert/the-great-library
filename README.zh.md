@@ -62,10 +62,10 @@ Apple M5，输出 1080p，光追打开：一帧 25 – 33 毫秒（每秒 30 –
 ## 影片
 
 ```sh
-tools/film.sh music.flac       # 80 秒一镜到底，1080p，每秒 30 帧，需要 ffmpeg
+tools/film.sh music.flac       # 30 秒，1080p，每秒 60 帧，需要 ffmpeg
 ```
 
-路线、打字和入夜都写在 `src/take.ts` 里。影片是逐帧渲染的，耗时比片长更久，所以它展示的是画质，不是速度。
+全馆一镜到底，最后是 ThreeRT 的标志。路线、打字和入夜写在 `src/take.ts` 里，标志在 `tools/outro.ts` 里。影片是逐帧渲染的，耗时比片长更久，所以它展示的是画质，不是速度。
 
 ## 代码
 

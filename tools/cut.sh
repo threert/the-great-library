@@ -1,17 +1,18 @@
 #!/bin/zsh
-# tools/cut.sh pictures [music]: joins the pictures of the film and its music. CRF sets the quality, OUT the name.
+# tools/cut.sh [music]: joins the pictures of the film (out/film), those of the mark (out/outro) and the music.
+# CRF sets the quality, OUT the name.
 set -e
 cd ${0:a:h}/..
-inputs=(-framerate 30 -i $1/%05d.png)
-filter="[0:v]fade=t=in:d=1.2,fade=t=out:st=78.2:d=1.8,format=yuv420p[v]"
+inputs=(-framerate 60 -start_number 30 -i out/film/%05d.png -framerate 60 -i out/outro/%05d.png)
+filter="[0:v]trim=end=26.5,fade=t=out:st=26.2:d=0.3:color=#050608,setsar=1[hall];[1:v]setsar=1[mark];[hall][mark]concat=n=2,format=yuv420p[v]"
 sound=()
-if [ -n "$2" ]; then
-  # One gain for the whole piece, so that loud and soft stay as they were played: to -17 LUFS, but no peak over -1.5 dB.
-  gain=$(ffmpeg -hide_banner -nostats -t 80 -i $2 -af ebur128=peak=true -f null - 2>&1 |
-    awk '/^ +I:/ { a = -17 - $2 } /^ +Peak:/ { b = -1.5 - $2 } END { print (a < b ? a : b) }')
-  inputs+=(-t 80 -i $2)
-  filter+=";[1:a]volume=${gain}dB,afade=t=in:d=0.15,afade=t=out:st=77.4:d=2.4:curve=qsin,aresample=48000[a]"
+if [ -n "$1" ]; then
+  # One gain for the whole piece, so that loud and soft stay as they were played: to -15 LUFS, but no peak over -1 dB.
+  gain=$(ffmpeg -hide_banner -nostats -t 30 -i $1 -af ebur128=peak=true -f null - 2>&1 |
+    awk '/^ +I:/ { a = -15 - $2 } /^ +Peak:/ { b = -1 - $2 } END { print (a < b ? a : b) }')
+  inputs+=(-t 30 -i $1)
+  filter+=";[2:a]volume=${gain}dB,afade=t=out:st=29.4:d=0.6,aresample=48000[a]"
   sound=(-map "[a]" -c:a aac -b:a 256k -ac 2)
 fi
-ffmpeg -v error -y $inputs -filter_complex $filter -map "[v]" -c:v libx264 -preset slow -crf ${CRF:-19} $sound \
-  -t 80 -movflags +faststart ${OUT:-out/the-great-library.mp4}
+ffmpeg -v error -y $inputs -filter_complex $filter -map "[v]" -c:v libx264 -preset slow -crf ${CRF:-18} $sound \
+  -t 30 -movflags +faststart ${OUT:-out/the-great-library.mp4}

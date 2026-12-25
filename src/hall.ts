@@ -18,11 +18,11 @@ import {
   TOP,
   W,
   baysOf,
+  ladders,
   place,
   type Case,
 } from "./plan.ts";
 import { Kit, Many, type P2 } from "./kit.ts";
-import { hash } from "./rng.ts";
 
 const V = THREE.Vector3;
 const SOFFIT = TIER - 0.66; // under the entablature
@@ -818,20 +818,7 @@ export function hall(scene: THREE.Scene, M: Record<string, THREE.Material>, case
     bookcase,
     cases.map(c => c.frame),
   );
-  // They stand to one side of a case, out of the way of whoever looks at its books.
-  made(
-    "ladder",
-    ladder,
-    cases
-      .filter((c, i) => hash(i * 7 + 2) < 0.13)
-      .map((c, i) =>
-        c.frame
-          .clone()
-          .multiply(
-            new THREE.Matrix4().makeTranslation((hash(i + 40) < 0.5 ? -1 : 1) * (0.95 + 0.3 * hash(i + 90)), 0, 0),
-          ),
-      ),
-  );
+  made("ladder", ladder, ladders(cases));
   const off = GALLERY + DEPTH - 0.88;
   made(
     "stairs",

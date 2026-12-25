@@ -1,5 +1,6 @@
 // The measures of the hall, in metres. Y is up, the hall's long side runs along Z.
 import * as THREE from "three/webgpu";
+import { hash } from "./rng.ts";
 
 export const BAY = 3.6; // from one column to the next
 export const ACROSS = 4,
@@ -52,3 +53,12 @@ export function cases(): Case[] {
         list.push({ tier, side, bay, frame: place(side, bay, tier, GALLERY), door: false });
   return list;
 }
+
+/** Where the ladders stand: to one side of a case, out of the way of whoever looks at its books. */
+export const ladders = (list: Case[]) =>
+  list
+    .filter((_, i) => hash(i * 7 + 2) < 0.13)
+    .map((c, i) => {
+      const x = (hash(i + 40) < 0.5 ? -1 : 1) * (0.95 + 0.3 * hash(i + 90));
+      return c.frame.clone().multiply(new THREE.Matrix4().makeTranslation(x, 0, 0));
+    });
