@@ -21,6 +21,7 @@ export const say = zh
         ["空格", "随便抽一本"],
         ["C", "对照 4 GiB 预算"],
         ["1 – 4", "晨、午、昏、夜"],
+        ["T", "让一天过去"],
         ["H", "隐藏界面"],
       ],
       back: [
@@ -54,6 +55,7 @@ export const say = zh
         ["Space", "any book"],
         ["C", "compare with 4 GiB"],
         ["1 – 4", "morning to night"],
+        ["T", "let a day pass"],
         ["H", "hide this"],
       ],
       back: [

@@ -1,20 +1,21 @@
 // The Great Library: 78,572 books, one for every text of Project Gutenberg, each with a spine of its own, all in memory at once.
 import * as THREE from "three/webgpu";
 import { equirectUV, pass, texture } from "three/tsl";
-import { cases, L, TIER, W } from "./plan.ts";
+import { cases, L, TIER, TIERS, W } from "./plan.ts";
 import { pack, shelve, type Book, type Catalog } from "./shelve.ts";
 import { faces, glyphs } from "./glyphs.ts";
 import { atlas } from "./spines.ts";
 import * as books from "./books.ts";
 import { hall } from "./hall.ts";
 import { furnish, subjects } from "./furnish.ts";
-import { materials, lampPower } from "./materials.ts";
+import { materials, lampPower, lampTiers } from "./materials.ts";
 import { HOURS, Sky, moment, sunAt, type Hour } from "./sky.ts";
 import { air, beams, develop, look, meter } from "./air.ts";
 import { Finder } from "./find.ts";
 import { Hud } from "./hud.ts";
 import { Reader, TOUR, type Pose } from "./walk.ts";
-import { Take, type Stage } from "./take.ts";
+import { Guide, Lanterns, day } from "./show.ts";
+import { BURST, Take, type Stage } from "./take.ts";
 import { say } from "./words.ts";
 declare const ThreeRT: { capabilities: { memory: readonly string[] }; memory: { footprint(): number | null } };
 
@@ -126,7 +127,7 @@ torch.userData.radius = 0.06;
 scene.add(torch);
 function hold(dt: number) {
   const b = reader.at,
-    on = b && (still || !reader.flight || reader.flight.t > 0.6) ? 1.1 * lampPower.value : 0;
+    on = b && !take && (still || !reader.flight || reader.flight.t > 0.6) ? 1.1 * lampPower.value : 0;
   torch.intensity += (on - torch.intensity) * (still ? 1 : 1 - Math.exp(-dt * 3));
   if (!b) return;
   const { at, out } = Finder.spine(b);
@@ -135,6 +136,8 @@ function hold(dt: number) {
   torch.position.z += out.x * 0.34;
   torch.position.y += 0.2;
 }
+const lanterns = new Lanterns(scene, place.lamps, M.brass!),
+  guide = new Guide(scene);
 const heaven = new Sky();
 scene.environment = heaven.map;
 // As a picture that is read directly: a background is turned into a cube once, and would not follow the hours.
@@ -149,16 +152,46 @@ function shine(o: Hour) {
   sun.intensity = o.sunPower;
   sun.position.copy(sunAt(o)).multiplyScalar(60);
   air.sun.value.copy(sunAt(o));
-  air.light.value.set(...o.sunColor).multiplyScalar(o.sunPower * 0.13);
+  air.light.value.set(...o.sunColor).multiplyScalar(o.sunPower * 0.13 * (o.dust ?? 1));
   air.haze.value
     .set(...o.top)
     .lerp(new THREE.Vector3(...o.low), 0.5)
     .multiplyScalar(o.sky * 0.03);
-  for (const [l, p] of lamps) l.intensity = p * o.lamps;
+  for (const [l, p] of lamps)
+    l.intensity = p * o.lamps * Math.max(0, Math.min(1, lampTiers.value - Math.floor(l.position.y / TIER)));
 }
 shine(light);
+/** `share` of a day has passed, and it is `s` seconds since the lanterns came out of a point. */
+function turn(share: number, s: number, from: THREE.Vector3) {
+  const h = day(share);
+  lampTiers.value = s < 0 ? (h.lamps ? TIERS : 0) : lanterns.at(s, from, camera.position);
+  shine(s < 0 ? h : { ...h, lamps: HOURS.night!.lamps });
+}
+/** Seconds since the reader let a day pass: it ends in the dark, and then the lanterns come. */
+let passing: number | undefined;
+const LONG = 8.5,
+  WAIT = 0.6,
+  MIDDLE = new THREE.Vector3(0, 10, -1);
+function show(dt: number) {
+  if (passing === undefined) return;
+  passing += dt;
+  if (passing < 0) return;
+  const s = passing - LONG - WAIT;
+  turn(passing / LONG, s, MIDDLE);
+  if (s < Lanterns.END) return;
+  passing = undefined;
+  shine(HOURS.night!);
+}
+const tomorrow = () => {
+  at("morning", 1);
+  passing = -1.1;
+};
 /** Another time of day comes, in some seconds. */
 const at = (name: string, seconds = 3) => {
+  if (passing !== undefined) {
+    passing = undefined;
+    lampTiers.value = lanterns.at(1e9, MIDDLE, camera.position);
+  }
   change = { from: light, to: HOURS[name]!, t: 0, seconds };
 };
 function daylight(dt: number) {
@@ -250,7 +283,7 @@ const visit = (b: Book, time?: number) => {
   reader.open(b, time);
 };
 /** The program shows itself around until somebody touches it: the court, a gallery, then books at random. */
-function guide(dt: number) {
+function wander(dt: number) {
   if (tour < 0 || reader.flight) return;
   if (tour < TOUR.length - 1) {
     const s = TOUR[++tour]!;
@@ -339,7 +372,6 @@ const take = VIEW.take ? new Take() : undefined;
 /** The film presses the keys that a reader would. */
 const stage: Stage = {
   key: key => dispatchEvent(new KeyboardEvent("keydown", { key })),
-  hour: at,
   book: words => {
     reader.at = pointed = words ? finder.search(words)[0] : undefined;
   },
@@ -382,6 +414,7 @@ addEventListener("keydown", e => {
     }
   } else if (e.code === "KeyC") compare = compare ? 0 : 0.5;
   else if (e.code === "KeyH") hud.visible = !hud.visible;
+  else if (e.code === "KeyT") tomorrow();
   else if (/^Digit[1-4]$/.test(e.code)) at(hours[+e.code[5]! - 1]!);
 });
 addEventListener("keyup", e => reader.keys.delete(e.code));
@@ -428,11 +461,15 @@ renderer.setAnimationLoop(() => {
     reader.set(take.pose(clock));
     compare = split = take.line(clock);
     title = take.title(clock);
+    const { at, power } = take.guide(clock);
+    guide.at(at, power);
+    turn(take.day(clock), clock - BURST.t, BURST.at);
   } else {
-    guide(dt);
+    wander(dt);
     reader.step(dt);
   }
   daylight(dt);
+  show(dt);
   hold(dt);
   detail(still ? 1e9 : 1);
   if (n % 3 === 0) place.many[(n / 3) % place.many.length]!.update(camera.position);
@@ -446,7 +483,7 @@ renderer.setAnimationLoop(() => {
     want = bright ? exposure * Math.min(2.6, Math.max(0.42, (0.088 / (bright * exposure)) ** 0.72)) : exposure;
   eye = eye && bright && seen ? eye + (want - eye) * (1 - Math.exp(-dt * (want < eye ? 6 : 2))) : want;
   seen ||= !!bright;
-  look.exposure.value = eye;
+  look.exposure.value = eye * (take?.dim(clock) ?? 1);
   split += (compare - split) * (1 - Math.exp(-dt * 6));
   if (compare === 0 && split < 0.002) split = 0;
   books.budget.split.value = split;

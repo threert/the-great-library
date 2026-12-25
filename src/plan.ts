@@ -62,3 +62,13 @@ export const ladders = (list: Case[]) =>
       const x = (hash(i + 40) < 0.5 ? -1 : 1) * (0.95 + 0.3 * hash(i + 90));
       return c.frame.clone().multiply(new THREE.Matrix4().makeTranslation(x, 0, 0));
     });
+
+/** The middle of a gallery's lamp, from the edge of the floor above it. */
+export const LAMP_AT = new THREE.Vector3(0, -0.3 - 0.03 - 0.262 - 0.088, (-GALLERY - 0.02 + 0.22 - 0.1 - 0.24) / 2);
+export interface Lamp {
+  at: THREE.Vector3;
+  tier: number;
+}
+/** The lamps of the galleries, storey by storey. */
+export const lamps = (): Lamp[] =>
+  cases().map(({ side, bay, tier }) => ({ at: LAMP_AT.clone().applyMatrix4(place(side, bay, tier + 1, 0)), tier }));

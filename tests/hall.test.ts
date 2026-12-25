@@ -3,11 +3,28 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as THREE from "three/webgpu";
-import { ALONG, BASE, BAY, BOARD, CASE_W, DEPTH, GALLERY, L, ROWS, TIER, W, cases, ladders } from "../src/plan.ts";
+import {
+  ALONG,
+  BASE,
+  BAY,
+  BOARD,
+  CASE_W,
+  DEPTH,
+  GALLERY,
+  L,
+  ROWS,
+  TIER,
+  W,
+  cases,
+  ladders,
+  lamps,
+} from "../src/plan.ts";
 import { pack, shelve, spineWidth, type Book } from "../src/shelve.ts";
 import { Finder } from "../src/find.ts";
 import { Reader, behind } from "../src/walk.ts";
-import { SECONDS, Take } from "../src/take.ts";
+import { BURST, SECONDS, Take } from "../src/take.ts";
+import { Lanterns, day, sunOn } from "../src/show.ts";
+import { HOURS } from "../src/sky.ts";
 import { rng } from "../src/rng.ts";
 
 const cat = JSON.parse(readFileSync(new URL("../assets/catalog.json", import.meta.url), "utf8")),
@@ -194,4 +211,76 @@ test("the film goes through the arches, keeps clear of iron, books and tables, a
     last = p;
   }
   assert.ok(gone > 60, `${gone.toFixed(0)} m`);
+});
+
+/** What a small thing at a point in the hall touches, if anything. */
+function touches(p: THREE.Vector3, size: number) {
+  const { x, y, z } = p,
+    deep = behind(p),
+    storey = y - Math.floor(y / TIER) * TIER,
+    side = Math.abs(x) - W / 2 > Math.abs(z) - L / 2,
+    from = (((side ? z / BAY + 0.5 : x / BAY) % 1) + 1) % 1,
+    column = Math.min(from, 1 - from) * BAY;
+  if (y < size) return "the floor";
+  if (deep > GALLERY - size) return "the books";
+  if (Math.abs(deep) < 0.2 + size) {
+    if (column < 0.2 + size) return "a column";
+    if (storey > 3 - size || (y > TIER && storey < 1 + size)) return "an arch or a railing";
+  }
+  return deep > 0.2 && storey > TIER - 0.3 - size ? "a ceiling" : undefined;
+}
+
+test("the light that shows the way keeps clear of everything, and is dark when the film begins and when the lanterns come", () => {
+  const take = new Take();
+  let last = take.guide(10.6);
+  for (let t = 10.6; t < BURST.t; t += 1 / 60) {
+    const now = take.guide(t),
+      at = `${t.toFixed(2)} s: ${now.at.toArray().map(v => v.toFixed(2))}`;
+    assert.equal(touches(now.at, 0.06), undefined, at);
+    assert.ok(now.at.distanceTo(take.pose(t).eye) > 0.2, `${at} is in the camera`);
+    assert.ok(now.at.distanceTo(last.at) * 60 < 14, `${at} jumps`);
+    last = now;
+  }
+  assert.ok(last.at.distanceTo(BURST.at) < 0.2);
+  for (const t of [0, 10, BURST.t + 1, SECONDS]) assert.equal(take.guide(t).power, 0);
+});
+
+test("the lanterns fly home without touching anything, and light the storeys one after the other", () => {
+  const homes = lamps(),
+    lanterns = new Lanterns(new THREE.Scene(), homes, new THREE.Material()),
+    take = new Take(),
+    last = homes.map(() => new THREE.Vector3()),
+    bad = new Set<string>();
+  let lit = 0;
+  assert.equal(homes.length, 110);
+  for (let s = 1 / 60; s < Lanterns.END + 0.1; s += 1 / 60) {
+    const eye = take.pose(BURST.t + s).eye,
+      now = lanterns.at(s, BURST.at, eye);
+    assert.ok(now >= lit, "a storey goes dark again");
+    lit = now;
+    lanterns.lights.forEach((l, i) => {
+      if (!l.intensity) return;
+      const p = l.position,
+        what = touches(p, 0.075);
+      if (what) bad.add(`${i} touches ${what}: ${s.toFixed(2)} s ${p.toArray().map(v => v.toFixed(2))}`);
+      if (p.distanceTo(eye) < 0.75) bad.add(`${i} is in the camera at ${s.toFixed(2)} s`);
+      if (s > 0.1 && p.distanceTo(last[i]!) * 60 > (s < 1 ? 45 : 22)) bad.add(`${i} jumps at ${s.toFixed(2)} s`);
+      last[i]!.copy(p);
+    });
+  }
+  assert.equal(lit, 5);
+  assert.deepEqual([...bad].slice(0, 12), [], `${bad.size} times`);
+  homes.forEach((h, i) => assert.ok(last[i]!.distanceTo(h.at) < 0.1, `${i} is not home`));
+});
+
+test("a day begins with the morning, crosses the roof without a jump and ends in the dark", () => {
+  const [a, h] = sunOn(53);
+  assert.ok(Math.abs(a - HOURS.morning!.sun[0]) < 1 && Math.abs(h - HOURS.morning!.sun[1]) < 1);
+  let last = day(0);
+  for (let t = 0; t <= 1; t += 1 / 500) {
+    const now = day(t);
+    assert.ok(Math.abs(now.sunPower - last.sunPower) < 1.5 && Math.abs(now.sky - last.sky) < 0.2, `${t}`);
+    last = now;
+  }
+  assert.equal(day(1).sunPower + day(1).lamps, 0);
 });

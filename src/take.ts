@@ -36,6 +36,21 @@ const LINE = [
   [16.9, 0.72],
   [18.1, 0],
 ] as const;
+/** How bright the picture is developed: a dark hall should look dark. */
+const DIM = [
+  [5.0, 1],
+  [6.8, 0.85],
+  [9.4, 0.85],
+  [10.4, 1],
+  [12.0, 0.6],
+  [13.8, 0.6],
+  [15.0, 1],
+  [18.0, 1],
+  [19.0, 0.6],
+  [21.4, 0.5],
+  [23.4, 0.5],
+  [25.6, 1],
+] as const;
 const TITLE = [
   [4.3, 0],
   [4.8, 1],
@@ -43,9 +58,33 @@ const TITLE = [
   [9.8, 0],
 ] as const;
 
+/** The day passes between these seconds. */
+const DAY = [3.6, 11.9] as const;
+/** The light that shows the way to the book: it glows up with the letters, flies there on Enter, and out again. */
+const GUIDE: [t: number, at: [number, number, number], power: number][] = [
+  [10.6, [0.1, 1.25, 1.2], 0],
+  [11.5, [0.1, 1.3, 1.0], 45],
+  [12.1, [0.1, 1.5, 0.2], 100],
+  [12.7, [0.9, 3.0, -7.0], 130],
+  [13.2, [2.3, 6.0, -10.2], 80],
+  [13.7, [4.6, 9.4, -10.9], 52],
+  [14.1, [5.45, 10.3, -12.6], 24],
+  [14.5, [5.95, 10.85, -13.7], 14],
+  [15.2, [5.98, 10.92, -13.92], 2.2],
+  [16.4, [5.7, 10.98, -13.96], 1.8],
+  [17.6, [5.28, 10.93, -13.92], 2],
+  [18.2, [4.9, 10.85, -13.7], 4],
+  [18.8, [3.6, 10.6, -13.45], 18],
+  [19.5, [1.0, 10.55, -13.4], 26],
+  [20.0, [-1.2, 10.4, -13.1], 34],
+  [20.35, [-1.6, 10.3, -11.4], 90],
+  [20.75, [-0.6, 11.2, -8.6], 260],
+];
+/** Where and when the lanterns come out of it. */
+export const BURST = { t: 20.75, at: new THREE.Vector3(-0.6, 11.2, -8.6) };
+
 export interface Stage {
   key(key: string): void;
-  hour(name: string, seconds: number): void;
   book(words: string | undefined): void;
 }
 const typed = (from: number, words: string): [number, (s: Stage) => void][] =>
@@ -56,9 +95,7 @@ const CUES: [t: number, cue: (s: Stage) => void][] = [
   [10.3, s => s.key("/")],
   ...typed(10.6, "pride and prejudice"),
   [12.1, s => s.key("Enter")],
-  [18.2, s => s.hour("dusk", 2)],
   [18.9, s => s.book(undefined)],
-  [20.2, s => s.hour("night", 2.4)],
 ];
 
 export const SECONDS = PATH[PATH.length - 1]![0];
@@ -101,6 +138,7 @@ function curve(times: number[], values: number[]) {
 export class Take {
   private next = 0;
   private curves: ((t: number) => number)[];
+  private guides: ((t: number) => number)[];
   constructor() {
     const times = PATH.map(k => k[0]),
       rows = PATH.map(([, e, l, fov]) => [...e, ...l, fov]);
@@ -110,6 +148,23 @@ export class Take {
         rows.map(r => r[i]!),
       ),
     );
+    const lights = GUIDE.map(([, at, power]) => [...at, Math.log(1 + power)]);
+    this.guides = lights[0]!.map((_, i) =>
+      curve(
+        GUIDE.map(k => k[0]),
+        lights.map(r => r[i]!),
+      ),
+    );
+  }
+  /** How much of the day has passed. */
+  day(t: number) {
+    return (t - DAY[0]) / (DAY[1] - DAY[0]);
+  }
+  /** Where the light is that shows the way, and how strong. */
+  guide(t: number) {
+    const [x, y, z, power] = this.guides.map(c => c(t)),
+      on = t > GUIDE[0]![0] && t < BURST.t + 0.12;
+    return { at: new THREE.Vector3(x, y, z), power: on ? Math.exp(power!) - 1 : 0 };
   }
   pose(t: number): Pose {
     const [x, y, z, u, v, w, fov] = this.curves.map(c => c(Math.max(0, Math.min(t, SECONDS))));
@@ -117,6 +172,9 @@ export class Take {
   }
   line(t: number) {
     return between(LINE, t);
+  }
+  dim(t: number) {
+    return between(DIM, t);
   }
   title(t: number) {
     return between(TITLE, t);

@@ -11,6 +11,8 @@ export interface Hour {
   sky: number;
   lamps: number;
   exposure: number;
+  /** How much the sunbeams show in the air. */
+  dust?: number;
 }
 export const HOURS: Record<string, Hour> = {
   morning: {
@@ -151,6 +153,7 @@ export function moment(a: Hour, b: Hour, t: number): Hour {
     sky: mix(a.sky, b.sky),
     lamps: mix(a.lamps, b.lamps),
     exposure: mix(a.exposure, b.exposure),
+    dust: mix(a.dust ?? 1, b.dust ?? 1),
   };
 }
 export const sunAt = (o: Hour) =>

@@ -1,8 +1,6 @@
 // The hall itself: five storeys of iron galleries round a court, under a glass roof. One bay is modelled, and cast many times.
 import * as THREE from "three/webgpu";
 import {
-  ACROSS,
-  ALONG,
   BASE,
   BAY,
   BOARD,
@@ -11,6 +9,7 @@ import {
   DEPTH,
   GALLERY,
   L,
+  LAMP_AT,
   ROWS,
   SKY,
   TIER,
@@ -19,6 +18,7 @@ import {
   W,
   baysOf,
   ladders,
+  lamps,
   place,
   type Case,
 } from "./plan.ts";
@@ -157,7 +157,6 @@ function soffit(k: Kit) {
     );
   });
 }
-export const LAMP_AT = new V(0, -0.3 - 0.03 - 0.262 - 0.088, (-GALLERY - 0.02 + 0.22 - 0.1 - 0.24) / 2);
 function globe(k: Kit) {
   k.with([LAMP_AT.x, LAMP_AT.y, LAMP_AT.z], () =>
     k.lathe(
@@ -782,11 +781,6 @@ function shell(k: Kit) {
       }
 }
 
-export interface Lamp {
-  at: THREE.Vector3;
-  tier: number;
-}
-
 export function hall(scene: THREE.Scene, M: Record<string, THREE.Material>, cases: Case[]) {
   const many: Many[] = [],
     made = (name: string, f: (k: Kit) => void, places?: THREE.Matrix4[]) => {
@@ -837,9 +831,5 @@ export function hall(scene: THREE.Scene, M: Record<string, THREE.Material>, case
   );
   made("roof", roof);
   made("shell", shell);
-  const lamps: Lamp[] = lift(bays(all)).map((m, i) => ({
-    at: LAMP_AT.clone().applyMatrix4(m),
-    tier: Math.floor(i / (2 * (ACROSS + ALONG))),
-  }));
-  return { lamps, many };
+  return { lamps: lamps(), many };
 }

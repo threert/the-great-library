@@ -20,7 +20,7 @@ import {
   vec2,
   vec3,
 } from "three/tsl";
-import { L, W } from "./plan.ts";
+import { L, TIER, W } from "./plan.ts";
 
 const load = async (name: string, srgb: boolean) => {
   const t = await new THREE.TextureLoader().loadAsync(`assets/tex/${name}.jpg`);
@@ -29,7 +29,10 @@ const load = async (name: string, srgb: boolean) => {
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   return t;
 };
-export const lampPower = uniform(1);
+export const lampPower = uniform(1),
+  /** How many storeys have their lamps lit, from the floor up. */
+  lampTiers = uniform(5);
+const lampLight = lampPower.mul(clamp(lampTiers.sub(floor(positionWorld.y.div(TIER))), 0, 1));
 
 export async function materials() {
   const names = ["walnut_veneer_02", "european_walnut_veneer_04", "herringbone_parquet"],
@@ -102,7 +105,7 @@ export async function materials() {
     );
   }
   const opal = new THREE.MeshStandardNodeMaterial({ color: 0xfff1dc, roughness: 0.35 });
-  opal.emissiveNode = vec3(1.0, 0.76, 0.5).mul(lampPower).mul(9);
+  opal.emissiveNode = vec3(1.0, 0.76, 0.5).mul(lampLight).mul(9);
   void Fn;
   void color;
   void uv;
@@ -123,7 +126,7 @@ export async function materials() {
   }
   const lit = (r: number, g: number, b: number, power: number, o: THREE.MeshStandardMaterialParameters = {}) => {
     const m = std({ roughness: 0.3, ...o });
-    m.emissiveNode = vec3(r, g, b).mul(lampPower).mul(power);
+    m.emissiveNode = vec3(r, g, b).mul(lampLight).mul(power);
     return m;
   };
   const M: Record<string, THREE.Material> = {

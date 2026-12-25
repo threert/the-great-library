@@ -37,6 +37,7 @@ Left alone, the camera walks through the hall by itself. Touch a key or the mous
 | Space | Any book |
 | C | Compare with a budget of 4 GiB; the line can be dragged |
 | 1 – 4 | Morning, noon, dusk, night |
+| T | Let a day pass: the sun crosses the roof, and in the dark 110 lanterns fly about the court and home to their lamps |
 | H | Hide the text |
 
 The text on the screen is English, or Chinese on a Chinese system.
@@ -59,13 +60,23 @@ Everything stays resident, so any book is sharp the moment you look at it, howev
 
 On the Apple M5, 1080p output, ray tracing on: 25 – 33 ms for a frame (30 – 40 a second), drawn at 0.58 of the size and scaled up. The slowest frames took 34 – 64 ms, and about 80 ms while the spines were being printed.
 
+## The light
+
+![Lanterns colour the galleries: gold, red and blue](docs/lanterns.jpg)
+
+Nothing is baked. The light is worked out anew in each frame: the sun, the sky, the lamps, and what the books, the iron and the floor throw back. So it may move. The sun goes over the roof and sets in some seconds (T), one small light can be all there is in the hall, and 110 coloured lanterns fly past the shelves, each a light source of its own.
+
+In the camera's view the four strongest lights have ray-traced shadows, the others none. The light that is thrown back takes the shadows of all of them into account. It follows a change within about a second.
+
+With the lanterns in the air a frame takes 30 – 37 ms at the window's quality, measured with coarser spines (`ppm:1024`).
+
 ## The film
 
 ```sh
 tools/film.sh music.flac       # 30 seconds, 1080p, 60 pictures a second; needs ffmpeg
 ```
 
-One take through the hall, then ThreeRT's mark. The path, the typing and the nightfall are in `src/take.ts`, the mark is in `tools/outro.ts`. The film is drawn picture by picture and takes longer than it lasts, so it shows the quality, not the speed.
+One take through the hall, then ThreeRT's mark. The path, the typing and the light that leads to the book are in `src/take.ts`, the day and the lanterns in `src/show.ts`, the mark in `tools/outro.ts`. The film is drawn picture by picture and takes longer than it lasts, so it shows the quality, not the speed.
 
 ## The code
 
@@ -77,10 +88,11 @@ One take through the hall, then ThreeRT's mark. The path, the typing and the nig
 | `src/books.ts` | The books as geometry, near and far |
 | `src/hall.ts`, `kit.ts`, `furnish.ts`, `materials.ts` | Iron, wood, stone, furniture |
 | `src/sky.ts`, `air.ts` | The time of day, dust in the light, exposure |
+| `src/show.ts` | The day that passes, the lanterns |
 | `src/main.ts` | Lamps, input, and what happens in each frame |
 
 ```sh
-node --test tests/hall.test.ts                     # shelving, picking, searching, the paths of the camera
+node --test tests/hall.test.ts                     # shelving, picking, searching, the paths of the camera and of the lanterns
 node_modules/.bin/tsc -p .
 tools/still.sh court '{view:"court"}' 1920x1080    # a picture, out/court.png
 tools/wall.sh '{view:"court"}'                     # the time for a frame
