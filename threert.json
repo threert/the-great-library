@@ -5,9 +5,20 @@
   "build": 1,
   "description": "A library of 78,572 books, one for every text of Project Gutenberg, every spine its own and all of them in memory.",
   "renderer": "hybrid",
+  "hybrid": {
+    "quality": "high",
+    "denoiser": "temporal",
+    "renderScale": 0.58,
+    "targetFps": 40,
+    "nearLights": true,
+    "maxShadowLights": 4
+  },
   "entry": "src/main.ts",
   "assets": "assets",
   "resolution": 1080,
-  "enhances": ["memory.footprint", "memory.footprint.gpu"],
+  "web": "https://library.threert.app/",
+  "package": "https://library.threert.app/threert/v1/",
+  "poster": "docs/poster.jpg",
+  "enhances": ["memory.available", "memory.available.gpu", "memory.footprint", "memory.footprint.gpu"],
   "input": { "keyboard": { "needs": ["input.text", "input.pointer"] } }
 }

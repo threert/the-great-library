@@ -11,6 +11,7 @@ export const say = zh
       spines: (g: string, l: number, s: number) => `书脊贴图 ${g} GiB：${l} 张 ${s} × ${s}，全部常驻`,
       printed: (a: string, b: string) => `已印书脊 ${a} / ${b} GiB，贴图空间一次备好`,
       rest: (g: string) => `几何、光线加速结构、画面与程序 ${g} GiB`,
+      free: (g: string) => `这台电脑还剩 ${g} GiB`,
       filling: (a: number, b: number) => `正在印制书脊并上架　${n(a)} / ${n(b)}`,
       place: (t: number, p: number, s: number, id: number) => `第 ${t} 层　第 ${p} 架　第 ${s} 格　Gutenberg №${id}`,
       keys: [
@@ -45,6 +46,7 @@ export const say = zh
       spines: (g: string, l: number, s: number) => `Spines ${g} GiB: ${l} textures of ${s} × ${s}, all resident`,
       printed: (a: string, b: string) => `Spines printed ${a} / ${b} GiB, room for all taken at once`,
       rest: (g: string) => `Geometry, ray tracing structures, frame and program ${g} GiB`,
+      free: (g: string) => `Left on this computer ${g} GiB`,
       filling: (a: number, b: number) => `Printing and shelving   ${n(a)} / ${n(b)}`,
       place: (t: number, p: number, s: number, id: number) => `Tier ${t}   Press ${p}   Shelf ${s}   Gutenberg №${id}`,
       keys: [

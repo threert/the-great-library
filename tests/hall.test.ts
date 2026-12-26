@@ -26,7 +26,7 @@ import { BURST, SECONDS, Take } from "../src/take.ts";
 import { Lanterns, day, sunOn } from "../src/show.ts";
 import { HOURS } from "../src/sky.ts";
 import { rng } from "../src/rng.ts";
-import { FINEST, density } from "../src/fit.ts";
+import { FINEST, REST, density, room } from "../src/fit.ts";
 
 const cat = JSON.parse(readFileSync(new URL("../assets/catalog.json", import.meta.url), "utf8")),
   all = cases(),
@@ -297,4 +297,17 @@ test("a budget of memory gives the finest spines that keep to it", () => {
     assert.ok(takes(ppm) <= gib * 1.03, `${gib} GiB: ${ppm} pixels take ${takes(ppm).toFixed(2)}`);
     assert.ok(takes(ppm + 64) >= gib * 0.97, `${gib} GiB: ${ppm + 64} pixels take only ${takes(ppm + 64).toFixed(2)}`);
   }
+});
+
+test("the spines take what is left on the computer, and leave the program what it needs besides", () => {
+  const G = 2 ** 30,
+    ppm = (left: number, held = 0.5) => density(room(left * G, held * G));
+  // What the program already holds is not taken twice.
+  assert.equal(room(10 * G, REST), 9.5 * G);
+  assert.equal(room(10 * G, REST + G), 9.5 * G);
+  // Computers of 64, 32, 16 and 8 GB in ordinary use.
+  assert.deepEqual(
+    [40, 16, 8, 3.5].map(left => ppm(left)),
+    [FINEST, FINEST, 1024, 256],
+  );
 });

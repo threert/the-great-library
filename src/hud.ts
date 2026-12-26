@@ -5,6 +5,8 @@ import { HAN_FACE as FACE, say } from "./words.ts";
 
 export interface Shown {
   bytes: number | null;
+  /** What the computer has left for more. */
+  left: number | null;
   spines: number;
   full: number;
   layers: number;
@@ -92,7 +94,7 @@ export class Hud {
 
   draw(s: Shown) {
     const state = JSON.stringify([s, this.visible], (k, v) =>
-      k === "bytes" && v
+      (k === "bytes" || k === "left") && v
         ? Math.round((v / G) * 100)
         : k === "spines"
           ? Math.round((v / G) * 100)
@@ -128,7 +130,8 @@ export class Hud {
     // The scale of memory: the spines first, then what else the program has.
     const x = m,
       wide = Math.min(px(470), w * 0.42),
-      y = h - m - px(30),
+      row = px(19),
+      y = h - m - px(30) - (s.left === null ? 0 : row),
       most = Math.max(16, Math.ceil((s.bytes ?? 0) / G / 4) * 4),
       at = (b: number) => x + (b / G / most) * wide,
       total = s.bytes ?? s.spines,
@@ -159,25 +162,22 @@ export class Hud {
       } else g.fillRect(at(t * G) - 0.5, y + px(7), 1, px(4));
       if (t && t !== 4) this.write(String(t), at(t * G), y - px(6), `400 ${px(12)}px "EB Garamond"`, DIM, "center");
     }
-    const sw = (c: string, X: number, Y: number) => {
-      g.fillStyle = c;
-      g.fillRect(X, Y - px(8), px(8), px(8));
+    let Y = y + px(27);
+    const line = (swatch: string, words: string, color: string) => {
+      g.fillStyle = swatch;
+      g.fillRect(x, Y - px(8), px(8), px(8));
+      this.write(words, x + px(14), Y, `400 ${px(13)}px ${FACE}`, color);
+      Y += row;
     };
-    sw(GOLD, x, y + px(27));
-    this.write(
-      s.shelved < s.books
-        ? say.printed((s.spines / G).toFixed(2), (s.full / G).toFixed(2))
-        : say.spines((s.spines / G).toFixed(2), s.layers, s.size),
-      x + px(14),
-      y + px(27),
-      `400 ${px(13)}px ${FACE}`,
+    const gib = (b: number) => (b / G).toFixed(2);
+    line(
+      GOLD,
+      s.shelved < s.books ? say.printed(gib(s.spines), gib(s.full)) : say.spines(gib(s.spines), s.layers, s.size),
       PAPER,
     );
-    if (s.bytes !== null && s.shelved === s.books) {
-      // The room for all spines is taken at once, so the rest is known only at the end.
-      sw("rgba(243,234,214,0.75)", x, y + px(46));
-      this.write(say.rest((rest / G).toFixed(2)), x + px(14), y + px(46), `400 ${px(13)}px ${FACE}`, DIM);
-    }
+    // The room for all spines is taken at once, so the rest is known only at the end.
+    if (s.bytes !== null && s.shelved === s.books) line("rgba(243,234,214,0.75)", say.rest(gib(rest)), DIM);
+    if (s.left !== null) line("rgba(243,234,214,0.30)", say.free(gib(s.left)), DIM);
 
     if (s.shelved < s.books)
       this.write(say.filling(s.shelved, s.books), w - m, h - m, `400 ${px(18)}px ${FACE}`, PAPER, "right", 0.5);

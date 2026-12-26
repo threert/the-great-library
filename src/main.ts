@@ -6,7 +6,7 @@ import { pack, shelve, type Book, type Catalog } from "./shelve.ts";
 import { faces, glyphs } from "./glyphs.ts";
 import { atlas } from "./spines.ts";
 import * as books from "./books.ts";
-import { FINEST, REST, density } from "./fit.ts";
+import { MODEST, REST, density, room } from "./fit.ts";
 import { hall } from "./hall.ts";
 import { furnish, subjects } from "./furnish.ts";
 import { materials, lampPower, lampTiers } from "./materials.ts";
@@ -19,12 +19,18 @@ import { Guide, Lanterns, day } from "./show.ts";
 import { BURST, Take, type Stage } from "./take.ts";
 import { say } from "./words.ts";
 import type { Browser } from "./browser.ts";
-declare const ThreeRT: { capabilities: { memory: readonly string[] }; memory: { footprint(): number | null } };
+declare const ThreeRT: {
+  capabilities: { memory?: readonly string[] };
+  memory?: { footprint(): number | null; availableGpu?(): number | null };
+};
 /** Only in a browser, which has no ray tracing: other light, put here by src/web.ts. */
 const web: Browser | undefined = (globalThis as any).BROWSER;
+if (!web && !ThreeRT.memory?.availableGpu)
+  throw new Error("This scene needs ThreeRT 0.6.10 or later. Please update ThreeRT.");
 
 /**
- * `ppm`: pixels for a metre of spine; `budget`: or the GiB that the program may take, and it finds the pixels itself.
+ * The spines are as fine as the memory left on the computer allows, unless told otherwise: `ppm`, pixels for a metre of
+ * spine, or `budget`, the GiB that the program may take in all.
  * `view`: a still from one place, without the tour. `pace`: layers of spines printed in a frame. `take`: the film.
  * `step`: seconds from one frame to the next, and `from`: the second it begins with, both for a film.
  */
@@ -81,7 +87,11 @@ await renderer.init();
 fit();
 addEventListener("resize", fit);
 const device = (renderer.backend as any).device as GPUDevice,
-  memory = () => (!web && ThreeRT.capabilities.memory.includes("gpu") ? ThreeRT.memory.footprint() : null); // Without the GPU's share the number says nothing of the spines.
+  /** What the program takes, and what the GPU can still take: null where nobody says, as in a browser. */
+  held = () => (!web && ThreeRT.capabilities.memory?.includes("gpu") ? ThreeRT.memory!.footprint() : null), // Without the GPU's share the number says nothing of the spines.
+  left = () => (web ? null : (ThreeRT.memory?.availableGpu?.() ?? null));
+if (!device.features.has("texture-compression-bc"))
+  throw new Error("This scene is for computers: it needs a graphics chip with BC textures.");
 let t = performance.now();
 const lap = (s: string) => {
   const n = performance.now();
@@ -101,12 +111,14 @@ const place = hall(scene, M, all),
   more = await furnish(scene, M, all, place.many);
 lap("hall and furniture");
 const type = glyphs(cat);
-if (web) device.pushErrorScope("out-of-memory");
-let ppm = VIEW.ppm || (VIEW.budget ? density(VIEW.budget * 2 ** 30 - REST) : FINEST),
+const free = left(),
+  total = VIEW.budget * 2 ** 30 || (free === null ? MODEST : 0);
+device.pushErrorScope("out-of-memory");
+let ppm = VIEW.ppm || density(total ? total - REST : room(free!, held() ?? 0)),
   ends = pack(list, SIZE, ppm),
   spines = atlas(device, type, cat, list, ends, SIZE, ppm);
-while (web && (await device.popErrorScope()) && ppm > 256) {
-  // The graphics card has no room for these: coarser ones, then.
+while ((await device.popErrorScope()) && ppm > 256) {
+  // There is no room for these after all: coarser ones, then.
   spines.free();
   device.pushErrorScope("out-of-memory");
   ppm = density(spines.bytes / 3);
@@ -114,7 +126,9 @@ while (web && (await device.popErrorScope()) && ppm > 256) {
   spines = atlas(device, type, cat, list, ends, SIZE, ppm);
 }
 const cover = books.material(spines, T.leather!);
-console.log(`${ppm} pixels per metre: ${spines.layers} layers, ${(spines.bytes / 2 ** 30).toFixed(2)} GiB of spines`);
+console.log(
+  `${ppm} pixels per metre: ${spines.layers} layers, ${(spines.bytes / 2 ** 30).toFixed(2)} GiB of spines, with ${free === null ? "?" : (free / 2 ** 30).toFixed(2)} GiB left before`,
+);
 lap("letters");
 const finder = new Finder(cat, list, all);
 
@@ -463,7 +477,8 @@ pipeline.outputColorTransform = false;
 let last = performance.now(),
   n = 0,
   clock = VIEW.from,
-  used = memory(),
+  used = held(),
+  spare = free,
   eye = 0,
   bright = 0,
   seen = false,
@@ -515,7 +530,7 @@ renderer.setAnimationLoop(() => {
   split += (compare - split) * (1 - Math.exp(-dt * 6));
   if (compare === 0 && split < 0.002) split = 0;
   books.budget.split.value = split;
-  if (n % 15 === 0) used = memory();
+  if (n % 15 === 0) [used, spare] = [held(), left()];
   if (shelves.length === spines.layers) books.budget.mip.value = level;
   if (!take)
     title = Math.max(0, title - (shelves.length === spines.layers && (tour < 0 || tour >= TOUR.length) ? dt / 1.5 : 0));
@@ -525,6 +540,7 @@ renderer.setAnimationLoop(() => {
     w = b && finder.where(b);
   hud.draw({
     bytes: used,
+    left: spare,
     spines: (spines.bytes * shelves.length) / spines.layers,
     full: spines.bytes,
     layers: spines.layers,
@@ -548,7 +564,7 @@ renderer.setAnimationLoop(() => {
       sorted = [...times].sort((a, b) => a - b);
     console.log(`light ${bright.toFixed(3)}, exposure ${eye.toFixed(2)}`);
     console.log(
-      `frame ${sorted[sorted.length >> 1]!.toFixed(1)} ms, slowest ${sorted[sorted.length - 1]!.toFixed(0)} ms, memory ${used ? (used / 2 ** 30).toFixed(2) : "?"} GiB, mip ${level}`,
+      `frame ${sorted[sorted.length >> 1]!.toFixed(1)} ms, slowest ${sorted[sorted.length - 1]!.toFixed(0)} ms, memory ${used ? (used / 2 ** 30).toFixed(2) : "?"} GiB, ${spare === null ? "?" : (spare / 2 ** 30).toFixed(2)} left, mip ${level}`,
       JSON.stringify(
         s && {
           active: s.active,

@@ -1,12 +1,12 @@
 # The Great Library
 
-[中文](README.zh.md) · **[Open it in a browser](https://library.threert.app)**
+[中文](README.zh.md) · **[Open it in a browser](https://library.threert.app)** · **[Get ThreeRT](https://threert.dev/download/)**
 
 A cast-iron library of five storeys with 78,572 books on its shelves, one for every text in Project Gutenberg's catalogue. Every spine has its own title, author, shelf mark, binding and wear, and all of them are in memory at once: 242 textures of 4096 × 4096, 10.08 GiB.
 
 ![The hall by day, with the memory in use at the lower left](docs/hall.jpg)
 
-It is a three.js scene for [ThreeRT](https://github.com/meshy-dev/ThreeRT), which runs three.js without a browser, on native WebGPU with ray-traced light. The program takes 13 to 15 GiB. A 32-bit process ends at 4. The figure at the lower left is what the operating system counts for this process, not an estimate.
+It is a three.js scene for [ThreeRT](https://github.com/meshy-dev/ThreeRT), which runs three.js without a browser, on native WebGPU with ray-traced light. The program takes 13 to 17 GiB. A 32-bit process ends at 4. The figures at the lower left are what the program takes and what the computer has left, as the operating system and the graphics driver count it, not estimates.
 
 | | |
 |---|---|
@@ -16,21 +16,21 @@ It is a three.js scene for [ThreeRT](https://github.com/meshy-dev/ThreeRT), whic
 
 [![A gallery in Chrome; at the upper right the page says how fine it made the spines for this computer](docs/browser.jpg)](https://library.threert.app)
 
-**[library.threert.app](https://library.threert.app)** runs the scene in Chrome on a computer. It makes the spines as fine as the memory of your machine suggests, and lights the hall without ray tracing ([how](#in-a-browser)). On ThreeRT the same code has ray-traced light and every spine at full resolution.
+**[library.threert.app](https://library.threert.app)** runs the scene in Chrome on a computer. It makes the spines as fine as the memory of your machine suggests, and lights the hall without ray tracing ([how](#in-a-browser)). “Open in ThreeRT” on the page opens the same scene in the [ThreeRT app](https://threert.dev/download/) (0.6.10 or later, on a computer with hardware ray tracing). There the same code has ray-traced light, and spines as fine as the memory left allows: every one at full resolution if about 15 GiB are free.
 
-## Run it on ThreeRT
+## Run it from the source
 
 You need [Node](https://nodejs.org) 24, [Rust](https://rustup.rs), and a computer with hardware ray tracing and enough memory. It has been tested on one machine only: an Apple M5 with 32 GB, macOS.
 
 ```sh
 git clone https://github.com/threert/the-great-library && cd the-great-library
 tools/setup.sh                 # clones ThreeRT next to it and builds it, a few minutes; or give it a checkout you have
-tools/play.sh                  # the full library, 13 to 15 GiB
+tools/play.sh                  # as fine as the memory left allows, the full library if about 15 GiB are free
 tools/play.sh '{budget:6}'     # at most 6 GiB: it makes the spines as fine as fits into that
 tools/play.sh '{ppm:1024}'     # or say it yourself: 1,024 pixels for a metre of spine, about 6 GiB; 512, about 4.4 GiB
 ```
 
-ThreeRT must be at `1847502f` (25 December 2026) or later, which has `ThreeRT.memory` and room for this many lamps.
+ThreeRT must be at `a45c6e62` (26 December 2026) or later, which can say how much memory is left.
 
 Left alone, the camera walks through the hall by itself. Touch a key or the mouse and it is yours.
 
@@ -54,7 +54,7 @@ The text on the screen is English, or Chinese on a Chinese system.
 |---|---|
 | Colour and gilding of the spines (BC7 with mipmaps) | 5.04 GiB |
 | Relief of the spines (BC5 with mipmaps) | 5.04 GiB |
-| Geometry, ray tracing structures, frame buffers, program | 2.7 – 5.0 GiB, depending on where you stand |
+| Geometry, ray tracing structures, frame buffers, program | 2.7 – 7 GiB: more as you walk about, less when the scripts clean up |
 
 The files on disk are only 24 MB. The GPU prints the spines at the start, one texture after the other, 2,048 pixels for a metre, and compresses them. That takes about ten seconds in a window, and you can already look around.
 
@@ -66,7 +66,9 @@ Everything stays resident, so any book is sharp the moment you look at it, howev
 
 Chrome gives the scripts of a tab a heap of about 4 GiB, and no setting of the page changes that. `tools/heap.js` fills it with live numbers. On the Apple M5, Chrome 159 lost the tab between 3.5 and 4 GiB. ThreeRT ran the same file to its end at 7 GiB, with everything still there.
 
-Textures do not count towards that heap. The same Chrome showed this hall with all 10 GiB of spines (`?ppm=2048`), on this Mac with 32 GB. What a page lacks is the knowledge: it cannot ask what it takes in all, the graphics memory included, so it has to guess what is safe. A program on ThreeRT can ask (`ThreeRT.memory.footprint()`), and its owner decides what it may have.
+Textures do not count towards that heap. The same Chrome showed this hall with all 10 GiB of spines (`?ppm=2048`), on this Mac with 32 GB. What a page lacks is the knowledge: it can ask neither what it takes in all nor what is left, so it has to guess what is safe.
+
+On ThreeRT it can ask both: `ThreeRT.memory.footprint()` is what the program takes, the graphics memory included, and `ThreeRT.memory.availableGpu()` is what the GPU can still take. The library asks before it prints the spines and keeps half a GiB free. On the M5 with 17.7 GiB left it printed them at 2,048 pixels for a metre. While another program held 8 GiB it chose 1,472, and took 11.6 GiB in all after a walk through the hall, with 3 GiB still left.
 
 ## In a browser
 

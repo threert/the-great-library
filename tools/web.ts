@@ -1,7 +1,8 @@
-// node tools/web.ts [--serve]: the library for a browser, in out/web.
+// node tools/web.ts [--serve]: the library for a browser, and its package for ThreeRT's apps, in out/web.
 import { build, context, type BuildOptions, type Plugin } from "esbuild";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
 
 const root = join(import.meta.dirname, ".."),
   out = join(root, "out/web");
@@ -13,9 +14,21 @@ cpSync(join(root, "web/index.html"), join(out, "index.html"));
 for (const f of ["film.mp4", "card.jpg"])
   if (existsSync(join(root, "out/page", f))) cpSync(join(root, "out/page", f), join(out, f));
   else console.log(`without ${f}`);
-// The Worker has to know how long the film is (web/worker.ts).
-const film = statSync(join(out, "film.mp4"), { throwIfNoEntry: false });
-writeFileSync(join(root, "out/film.json"), JSON.stringify({ bytes: film?.size ?? 0 }));
+// The Worker has to know how long the film and the files of the package are (web/worker.ts).
+const film = statSync(join(out, "film.mp4"), { throwIfNoEntry: false }),
+  sizes: Record<string, number> = { "film.mp4": film?.size ?? 0 };
+/** Where the apps look for the package: threert.json has the same address. */
+const PACKAGE = "threert/v1",
+  made = join(root, "out/package");
+execFileSync(process.execPath, [join(root, "engine/cli/threert.ts"), "package", "--project", root, "--out", made]);
+for (const f of readdirSync(made, { recursive: true, withFileTypes: true })) {
+  if (!f.isFile()) continue;
+  const from = join(f.parentPath, f.name),
+    name = `${PACKAGE}/${relative(made, from).replaceAll("\\", "/")}`;
+  sizes[name] = statSync(from).size;
+  cpSync(from, join(out, `${name}.data`));
+}
+writeFileSync(join(root, "out/sizes.json"), JSON.stringify(sizes));
 /**
  * three.js's upscaler keeps the colour of fine details from earlier pictures, whatever the light does meanwhile: while
  * it changes, the old light stays behind as grains. `hold` (src/browser.ts) lets go of them as long as that lasts.

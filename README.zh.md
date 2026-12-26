@@ -1,12 +1,12 @@
 # The Great Library
 
-[English](README.md) · **[在浏览器里打开](https://library.threert.app)**
+[English](README.md) · **[在浏览器里打开](https://library.threert.app)** · **[下载 ThreeRT](https://threert.dev/download/)**
 
 一座五层铸铁图书馆，架上有 78,572 册书，对应古登堡计划目录里的每一部文本。每条书脊都有自己的书名、作者、索书号、装帧和磨损，而且全部同时放在内存里：242 张 4096 × 4096 的贴图，共 10.08 GiB。
 
 ![白天的大厅，左下角是内存占用](docs/hall.jpg)
 
-这是一个 three.js 场景，运行在 [ThreeRT](https://github.com/meshy-dev/ThreeRT) 上。ThreeRT 不需要浏览器，用原生 WebGPU 渲染，并带有光线追踪光照。整个程序占 13 – 15 GiB，而 32 位进程的上限是 4 GiB。左下角的数字是操作系统统计的本进程内存，不是估算值。
+这是一个 three.js 场景，运行在 [ThreeRT](https://github.com/meshy-dev/ThreeRT) 上。ThreeRT 不需要浏览器，用原生 WebGPU 渲染，并带有光线追踪光照。整个程序占 13 – 17 GiB，而 32 位进程的上限是 4 GiB。左下角是程序占了多少、这台电脑还剩多少，都来自操作系统和显卡驱动的统计，不是估算值。
 
 | | |
 |---|---|
@@ -16,21 +16,21 @@
 
 [![Chrome 里的一条回廊，右上角写着网页为这台电脑选了多细的书脊](docs/browser.jpg)](https://library.threert.app)
 
-**[library.threert.app](https://library.threert.app)** 在电脑上的 Chrome 里运行这个场景。它按机器的内存决定书脊印多细，照明不用光线追踪（[具体做法](#在浏览器里)）。同一份代码在 ThreeRT 上有光线追踪，书脊也全部是最高精度。
+**[library.threert.app](https://library.threert.app)** 在电脑上的 Chrome 里运行这个场景。它按机器的内存决定书脊印多细，照明不用光线追踪（[具体做法](#在浏览器里)）。页面上的 “Open in ThreeRT” 会在 [ThreeRT 客户端](https://threert.dev/download/)里打开同一个场景（需要 0.6.10 或更新的版本，以及支持硬件光追的电脑）。同一份代码在那里有光线追踪，书脊按剩余内存能印多细就印多细，空出约 15 GiB 时全部是最高精度。
 
-## 在 ThreeRT 上运行
+## 从源码运行
 
 需要 [Node](https://nodejs.org) 24、[Rust](https://rustup.rs)，以及支持硬件光追、内存足够的电脑。目前只在一台机器上测过：Apple M5、32 GB、macOS。
 
 ```sh
 git clone https://github.com/threert/the-great-library && cd the-great-library
 tools/setup.sh                 # 在旁边克隆并构建 ThreeRT，要几分钟，也可以传入已有的 ThreeRT 目录
-tools/play.sh                  # 完整的图书馆，13 – 15 GiB
+tools/play.sh                  # 剩余内存能放多细就印多细，空出约 15 GiB 时是完整的图书馆
 tools/play.sh '{budget:6}'     # 最多用 6 GiB，书脊精度自动调到放得下为止
 tools/play.sh '{ppm:1024}'     # 也可以自己指定：每米书脊 1,024 像素，约 6 GiB；512 像素约 4.4 GiB
 ```
 
-ThreeRT 要在 `1847502f`（2026 年 12 月 25 日）或之后，这个版本开始有 `ThreeRT.memory`，也能容纳这么多盏灯。
+ThreeRT 要在 `a45c6e62`（2026 年 12 月 26 日）或之后，这个版本开始能告诉程序还剩多少内存。
 
 没人操作时，镜头会自己在馆里走。碰一下键盘或鼠标就交给你。
 
@@ -54,7 +54,7 @@ ThreeRT 要在 `1847502f`（2026 年 12 月 25 日）或之后，这个版本开
 |---|---|
 | 书脊的颜色和烫金（BC7，含 mipmap） | 5.04 GiB |
 | 书脊的凹凸（BC5，含 mipmap） | 5.04 GiB |
-| 几何、光追结构、画面缓冲、程序 | 2.7 – 5.0 GiB，随位置变化 |
+| 几何、光追结构、画面缓冲、程序 | 2.7 – 7 GiB，走动时增加，脚本清理内存后回落 |
 
 磁盘上的资源只有 24 MB。书脊在启动时由 GPU 一张贴图接一张地印出来并压缩，每米 2,048 像素。窗口里大约要十秒，期间已经可以四处看。
 
@@ -66,7 +66,9 @@ ThreeRT 要在 `1847502f`（2026 年 12 月 25 日）或之后，这个版本开
 
 Chrome 给一个标签页的脚本约 4 GiB 的堆，网页自己改不了。`tools/heap.js` 会用活着的数字把它填满。在 Apple M5 上，Chrome 159 的标签页在 3.5 到 4 GiB 之间崩溃，ThreeRT 把同一个文件跑到了结尾的 7 GiB，数据都还在。
 
-贴图不算在这个堆里。同一个 Chrome 在这台 32 GB 的 Mac 上也能显示带着全部 10 GiB 书脊的大厅（`?ppm=2048`）。网页缺的是信息：它问不到自己连同显存一共占了多少，只能猜多少才安全。ThreeRT 上的程序可以问（`ThreeRT.memory.footprint()`），能用多少由程序的主人决定。
+贴图不算在这个堆里。同一个 Chrome 在这台 32 GB 的 Mac 上也能显示带着全部 10 GiB 书脊的大厅（`?ppm=2048`）。网页缺的是信息：自己一共占了多少、还剩多少，它都问不到，只能猜多少才安全。
+
+在 ThreeRT 上两样都能问：`ThreeRT.memory.footprint()` 是程序连同显存一共占了多少，`ThreeRT.memory.availableGpu()` 是 GPU 还能再放多少。图书馆印书脊之前先问一次，并留出 0.5 GiB。在 M5 上，剩 17.7 GiB 时它选了每米 2,048 像素；另一个程序占着 8 GiB 时，它选了 1,472 像素，在馆里走过一圈后一共占 11.6 GiB，电脑还剩 3 GiB。
 
 ## 在浏览器里
 

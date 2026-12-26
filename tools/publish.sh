@@ -12,6 +12,7 @@ page=https://library.threert.app
 for try in {1..30}; do
   curl -sf -m 20 $page/ | grep -q $page/card.jpg &&
     curl -sf -m 20 $page/app.js | cmp -s - out/web/app.js &&
+    curl -sf -m 20 $page/threert/v1/files.json | cmp -s - out/package/files.json &&
     [ "$(curl -s -m 20 -o /dev/null -w '%{http_code} %{size_download}' -H 'Range: bytes=16-47' $page/film.mp4)" = "206 32" ] &&
     { echo "$page is there."; exit 0; }
   sleep 5
