@@ -1,6 +1,6 @@
 # The Great Library
 
-[中文](README.zh.md)
+[中文](README.zh.md) · **[Open it in a browser](https://threert.github.io/the-great-library/)**
 
 A cast-iron library of five storeys with 78,572 books on its shelves, one for every text in Project Gutenberg's catalogue. Every spine has its own title, author, shelf mark, binding and wear, and all of them are in memory at once: 242 textures of 4096 × 4096, 10.08 GiB.
 
@@ -20,8 +20,8 @@ You need [Node](https://nodejs.org) 24, [Rust](https://rustup.rs), and a compute
 git clone https://github.com/threert/the-great-library && cd the-great-library
 tools/setup.sh                 # clones ThreeRT next to it and builds it, a few minutes; or give it a checkout you have
 tools/play.sh                  # the full library, 13 to 15 GiB
-tools/play.sh '{ppm:1536}'     # coarser spines, about 9 GiB
-tools/play.sh '{ppm:1024}'     # about 6 GiB
+tools/play.sh '{budget:6}'     # at most 6 GiB: it makes the spines as fine as fits into that
+tools/play.sh '{ppm:1024}'     # or say it yourself: 1,024 pixels for a metre of spine, about 6 GiB; 512, about 4.4 GiB
 ```
 
 ThreeRT must be at `1847502f` (25 December 2026) or later, which has `ThreeRT.memory` and room for this many lamps.
@@ -56,6 +56,23 @@ Everything stays resident, so any book is sharp the moment you look at it, howev
 
 **The comparison (C) is a simulation**, and says so on the screen. Its left half may use only the second mipmap, 1,024 pixels for a metre, with which the spines would take 2.5 GiB. That is generous: the rest of the scene needs at least 2.7 GiB, so a process of 4 GiB would have room for about 730 pixels for a metre.
 
+## The line at 4 GB
+
+Chrome gives the scripts of a tab a heap of about 4 GiB, and no setting of the page changes that. `tools/heap.js` fills it with live numbers. On the Apple M5, Chrome 159 lost the tab between 3.5 and 4 GiB. ThreeRT ran the same file to its end at 7 GiB, with everything still there.
+
+Textures do not count towards that heap. The same Chrome showed this hall with all 10 GiB of spines (`?ppm=2048`), on this Mac with 32 GB. What a page lacks is the knowledge: it cannot ask what it takes itself, so it has to guess what is safe. A program on ThreeRT can ask (`ThreeRT.memory.footprint()`), and its owner decides what it may have.
+
+## In a browser
+
+[threert.github.io/the-great-library](https://threert.github.io/the-great-library/) is the same code with other light, since a browser has no ray tracing: a shadow map for the sun, the lamps without shadows of their own, and the light thrown back followed through a grid of voxels (three.js's VXGI, changed to take hundreds of lamps). That is not baked either, so T works there too. It chooses between 256 and 1,024 pixels for a metre of spine by the memory that the browser reports, and says which it took; `?ppm=2048` asks for all.
+
+It needs WebGPU with BC textures. Tested with Chrome 159 on the M5 only: 17 – 25 ms for a frame at 1080p, the longer ones while the light moves. Elsewhere, phones included, the page shows the film.
+
+```sh
+node tools/web.ts --serve      # builds out/web and serves it on 127.0.0.1:8321
+tools/web-film.sh              # the film and the picture for links, from out/the-great-library.mp4
+```
+
 ## How fast it is
 
 On the Apple M5, 1080p output, ray tracing on: 25 – 33 ms for a frame (30 – 40 a second), drawn at 0.58 of the size and scaled up. The slowest frames took 34 – 64 ms, and about 80 ms while the spines were being printed.
@@ -89,6 +106,8 @@ One take through the hall, then ThreeRT's mark. The path, the typing and the lig
 | `src/hall.ts`, `kit.ts`, `furnish.ts`, `materials.ts` | Iron, wood, stone, furniture |
 | `src/sky.ts`, `air.ts` | The time of day, dust in the light, exposure |
 | `src/show.ts` | The day that passes, the lanterns |
+| `src/fit.ts` | How fine the spines can be in a given memory |
+| `src/web.ts`, `browser.ts`, `web/` | The page, and its light without ray tracing |
 | `src/main.ts` | Lamps, input, and what happens in each frame |
 
 ```sh

@@ -17,6 +17,8 @@ export interface Shown {
   ppm: [low: number, high: number];
   find?: { text: string; list: { title: string; author: string }[]; at: number } | undefined;
   keys: boolean;
+  /** The spines fit into 4 GiB as they are, so there is nothing to compare. */
+  small?: boolean;
   title: number;
 }
 const GOLD = "#e8bf6a",
@@ -180,7 +182,7 @@ export class Hud {
     if (s.shelved < s.books)
       this.write(say.filling(s.shelved, s.books), w - m, h - m, `400 ${px(18)}px ${FACE}`, PAPER, "right", 0.5);
     else {
-      const list = s.near ? say.back : say.keys;
+      const list = (s.near ? say.back : say.keys).filter(k => k[0] !== "C" || !s.small);
       if (s.keys || s.near)
         list.forEach(([k, v], i) => {
           const Y = h - m - (list.length - 1 - i) * px(20) + px(12);

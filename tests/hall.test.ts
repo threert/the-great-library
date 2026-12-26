@@ -26,6 +26,7 @@ import { BURST, SECONDS, Take } from "../src/take.ts";
 import { Lanterns, day, sunOn } from "../src/show.ts";
 import { HOURS } from "../src/sky.ts";
 import { rng } from "../src/rng.ts";
+import { FINEST, density } from "../src/fit.ts";
 
 const cat = JSON.parse(readFileSync(new URL("../assets/catalog.json", import.meta.url), "utf8")),
   all = cases(),
@@ -283,4 +284,17 @@ test("a day begins with the morning, crosses the roof without a jump and ends in
     last = now;
   }
   assert.equal(day(1).sunPower + day(1).lamps, 0);
+});
+
+test("a budget of memory gives the finest spines that keep to it", () => {
+  const { books } = shelve(cat, cases());
+  /** Two bytes for a texel, in textures of 4096 x 4096 with their smaller sizes. */
+  const takes = (ppm: number) => (pack(books, 4096, ppm).length * 4096 ** 2 * 2 * 4) / 3 / 2 ** 30;
+  assert.equal(density(99 * 2 ** 30), FINEST);
+  assert.equal(density(0), 256);
+  for (const gib of [0.5, 0.75, 1.5, 2.7, 5, 8]) {
+    const ppm = density(gib * 2 ** 30);
+    assert.ok(takes(ppm) <= gib * 1.03, `${gib} GiB: ${ppm} pixels take ${takes(ppm).toFixed(2)}`);
+    assert.ok(takes(ppm + 64) >= gib * 0.97, `${gib} GiB: ${ppm + 64} pixels take only ${takes(ppm + 64).toFixed(2)}`);
+  }
 });

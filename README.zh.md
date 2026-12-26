@@ -1,6 +1,6 @@
 # The Great Library
 
-[English](README.md)
+[English](README.md) · **[在浏览器里打开](https://threert.github.io/the-great-library/)**
 
 一座五层铸铁图书馆，架上有 78,572 册书，对应古登堡计划目录里的每一部文本。每条书脊都有自己的书名、作者、索书号、装帧和磨损，而且全部同时放在内存里：242 张 4096 × 4096 的贴图，共 10.08 GiB。
 
@@ -20,8 +20,8 @@
 git clone https://github.com/threert/the-great-library && cd the-great-library
 tools/setup.sh                 # 在旁边克隆并构建 ThreeRT，要几分钟，也可以传入已有的 ThreeRT 目录
 tools/play.sh                  # 完整的图书馆，13 – 15 GiB
-tools/play.sh '{ppm:1536}'     # 书脊精度低一些，约 9 GiB
-tools/play.sh '{ppm:1024}'     # 约 6 GiB
+tools/play.sh '{budget:6}'     # 最多用 6 GiB，书脊精度自动调到放得下为止
+tools/play.sh '{ppm:1024}'     # 也可以自己指定：每米书脊 1,024 像素，约 6 GiB；512 像素约 4.4 GiB
 ```
 
 ThreeRT 要在 `1847502f`（2026 年 12 月 25 日）或之后，这个版本开始有 `ThreeRT.memory`，也能容纳这么多盏灯。
@@ -56,6 +56,23 @@ ThreeRT 要在 `1847502f`（2026 年 12 月 25 日）或之后，这个版本开
 
 **对照（C 键）是模拟的**，画面上也这样标注。左半边只允许用第二级 mipmap，也就是每米 1,024 像素，这时书脊要占 2.5 GiB。这个标准是从宽的：场景的其余部分至少要 2.7 GiB，所以 4 GiB 的进程实际只放得下每米约 730 像素。
 
+## 4 GB 这条线
+
+Chrome 给一个标签页的脚本约 4 GiB 的堆，网页自己改不了。`tools/heap.js` 会用活着的数字把它填满。在 Apple M5 上，Chrome 159 的标签页在 3.5 到 4 GiB 之间崩溃，ThreeRT 把同一个文件跑到了结尾的 7 GiB，数据都还在。
+
+贴图不算在这个堆里。同一个 Chrome 在这台 32 GB 的 Mac 上也能显示带着全部 10 GiB 书脊的大厅（`?ppm=2048`）。网页缺的是信息：它问不到自己占了多少内存，只能猜多少才安全。ThreeRT 上的程序可以问（`ThreeRT.memory.footprint()`），能用多少由程序的主人决定。
+
+## 在浏览器里
+
+[threert.github.io/the-great-library](https://threert.github.io/the-great-library/) 是同一份代码，只换了光照，因为浏览器没有光线追踪：太阳用阴影贴图，灯没有各自的阴影，反弹光在体素网格里计算（three.js 的 VXGI，改成能容纳几百盏灯）。这同样不是烘焙，所以 T 键在网页里也有效。网页按浏览器报告的内存，在每米书脊 256 到 1,024 像素之间选择，并在画面上写明；`?ppm=2048` 可以要求全精度。
+
+需要支持 BC 贴图的 WebGPU。只在 M5 的 Chrome 159 上测过：1080p 一帧 17 – 25 毫秒，光在变化时偏慢。其他环境（包括手机）会改放影片。
+
+```sh
+node tools/web.ts --serve      # 构建到 out/web，并在 127.0.0.1:8321 提供访问
+tools/web-film.sh              # 从 out/the-great-library.mp4 生成网页用的影片和链接配图
+```
+
 ## 速度
 
 Apple M5，输出 1080p，光追打开：一帧 25 – 33 毫秒（每秒 30 – 40 帧），内部按 0.58 倍尺寸渲染再放大。最慢的帧 34 – 64 毫秒，印书脊期间约 80 毫秒。
@@ -89,6 +106,8 @@ tools/film.sh music.flac       # 30 秒，1080p，每秒 60 帧，需要 ffmpeg
 | `src/hall.ts`、`kit.ts`、`furnish.ts`、`materials.ts` | 铁、木、石和家具 |
 | `src/sky.ts`、`air.ts` | 时辰、光里的灰尘、曝光 |
 | `src/show.ts` | 飞逝的一天、灯笼 |
+| `src/fit.ts` | 给定内存时书脊能印多细 |
+| `src/web.ts`、`browser.ts`、`web/` | 网页，以及没有光线追踪时的光照 |
 | `src/main.ts` | 灯、输入和每一帧的流程 |
 
 ```sh

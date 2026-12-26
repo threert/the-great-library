@@ -6,6 +6,7 @@ import { pack, shelve, type Book, type Catalog } from "./shelve.ts";
 import { faces, glyphs } from "./glyphs.ts";
 import { atlas } from "./spines.ts";
 import * as books from "./books.ts";
+import { FINEST, REST, density } from "./fit.ts";
 import { hall } from "./hall.ts";
 import { furnish, subjects } from "./furnish.ts";
 import { materials, lampPower, lampTiers } from "./materials.ts";
@@ -17,14 +18,19 @@ import { Reader, TOUR, type Pose } from "./walk.ts";
 import { Guide, Lanterns, day } from "./show.ts";
 import { BURST, Take, type Stage } from "./take.ts";
 import { say } from "./words.ts";
+import type { Browser } from "./browser.ts";
 declare const ThreeRT: { capabilities: { memory: readonly string[] }; memory: { footprint(): number | null } };
+/** Only in a browser, which has no ray tracing: other light, put here by src/web.ts. */
+const web: Browser | undefined = (globalThis as any).BROWSER;
 
 /**
+ * `ppm`: pixels for a metre of spine; `budget`: or the GiB that the program may take, and it finds the pixels itself.
  * `view`: a still from one place, without the tour. `pace`: layers of spines printed in a frame. `take`: the film.
  * `step`: seconds from one frame to the next, and `from`: the second it begins with, both for a film.
  */
 const VIEW = {
-  ppm: 2048,
+  ppm: 0,
+  budget: 0,
   hour: "morning",
   view: "" as string | number[][],
   scale: 1,
@@ -56,6 +62,7 @@ const renderer = new THREE.WebGPURenderer({
   },
 } as never);
 document.body.appendChild(renderer.domElement);
+web?.prepare(renderer);
 renderer.toneMapping = THREE.NoToneMapping;
 /** The picture has at most the pixels of 1080p; the system scales it to a finer screen. */
 const ratio = () => Math.min(devicePixelRatio, 2, Math.sqrt((1920 * 1080) / (innerWidth * innerHeight))) * VIEW.scale;
@@ -64,7 +71,7 @@ const fit = () => {
   renderer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
-  hud.size(innerWidth, innerHeight, ratio());
+  hud.size(innerWidth, innerHeight, web ? Math.min(devicePixelRatio, 2) : ratio());
 };
 const scene = new THREE.Scene(),
   camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.04, 90),
@@ -74,7 +81,7 @@ await renderer.init();
 fit();
 addEventListener("resize", fit);
 const device = (renderer.backend as any).device as GPUDevice,
-  memory = () => (ThreeRT.capabilities.memory.includes("gpu") ? ThreeRT.memory.footprint() : null); // Without the GPU's share the number says nothing of the spines.
+  memory = () => (!web && ThreeRT.capabilities.memory.includes("gpu") ? ThreeRT.memory.footprint() : null); // Without the GPU's share the number says nothing of the spines.
 let t = performance.now();
 const lap = (s: string) => {
   const n = performance.now();
@@ -87,16 +94,27 @@ const [cat] = await Promise.all([fetch("assets/catalog.json").then(r => r.json()
   { M, T } = await materials();
 lap("catalogue, typefaces, materials");
 const all = cases(),
-  { books: list, subject } = shelve(cat, all),
-  ends = pack(list, SIZE, VIEW.ppm);
+  { books: list, subject } = shelve(cat, all);
 subject.forEach((v, k) => subjects.set(k, v));
 lap("shelves");
 const place = hall(scene, M, all),
   more = await furnish(scene, M, all, place.many);
 lap("hall and furniture");
-const spines = atlas(device, glyphs(cat), cat, list, ends, SIZE, VIEW.ppm),
-  cover = books.material(spines, T.leather!);
-console.log(`${spines.layers} layers, ${(spines.bytes / 2 ** 30).toFixed(2)} GiB of spines`);
+const type = glyphs(cat);
+if (web) device.pushErrorScope("out-of-memory");
+let ppm = VIEW.ppm || (VIEW.budget ? density(VIEW.budget * 2 ** 30 - REST) : FINEST),
+  ends = pack(list, SIZE, ppm),
+  spines = atlas(device, type, cat, list, ends, SIZE, ppm);
+while (web && (await device.popErrorScope()) && ppm > 256) {
+  // The graphics card has no room for these: coarser ones, then.
+  spines.free();
+  device.pushErrorScope("out-of-memory");
+  ppm = density(spines.bytes / 3);
+  ends = pack(list, SIZE, ppm);
+  spines = atlas(device, type, cat, list, ends, SIZE, ppm);
+}
+const cover = books.material(spines, T.leather!);
+console.log(`${ppm} pixels per metre: ${spines.layers} layers, ${(spines.bytes / 2 ** 30).toFixed(2)} GiB of spines`);
 lap("letters");
 const finder = new Finder(cat, list, all);
 
@@ -105,6 +123,7 @@ const sun = new THREE.DirectionalLight();
 sun.castShadow = true;
 sun.userData.angularDiameter = 0.8;
 scene.add(sun, sun.target);
+web?.sun(sun);
 const lamps: [THREE.SpotLight | THREE.PointLight, number][] = [];
 const lamp = (at: THREE.Vector3, power: number, reach: number, angle: number, shadow: boolean, size: number) => {
   const c = new THREE.Color(1, 0.79, 0.57),
@@ -150,6 +169,7 @@ function shine(o: Hour) {
   lampPower.value = o.lamps;
   sun.color.setRGB(...o.sunColor);
   sun.intensity = o.sunPower;
+  web?.hour(o);
   sun.position.copy(sunAt(o)).multiplyScalar(60);
   air.sun.value.copy(sunAt(o));
   air.light.value.set(...o.sunColor).multiplyScalar(o.sunPower * 0.13 * (o.dust ?? 1));
@@ -216,7 +236,7 @@ function fill() {
   const l = shelves.length;
   spines.bake(l);
   const run = list.slice(l ? ends[l - 1]! : 0, ends[l]!),
-    far = books.geometry(run, SIZE, VIEW.ppm, false);
+    far = books.geometry(run, SIZE, ppm, false);
   const mesh = new THREE.Mesh(far, cover);
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.name = `books ${l}`;
@@ -236,7 +256,7 @@ function detail(most = 1) {
       fine = d < (s.fine ? VIEW.near + 2 : VIEW.near);
     if (fine && !s.near) {
       if (most-- <= 0) continue;
-      s.near = books.geometry(s.run, SIZE, VIEW.ppm, true);
+      s.near = books.geometry(s.run, SIZE, ppm, true);
     }
     if (fine !== s.fine) {
       s.fine = fine;
@@ -377,6 +397,13 @@ const stage: Stage = {
   },
 };
 const hours = Object.keys(HOURS);
+web?.show({
+  hud: VIEW.hud ? hud.canvas : undefined,
+  ppm,
+  day: tomorrow,
+  book: () => (mine(), visit(any())),
+  touched: () => tour < 0,
+});
 addEventListener("keydown", e => {
   if (e.metaKey || e.ctrlKey) return;
   if (search) {
@@ -412,7 +439,7 @@ addEventListener("keydown", e => {
       reader.back();
       pointed = undefined;
     }
-  } else if (e.code === "KeyC") compare = compare ? 0 : 0.5;
+  } else if (e.code === "KeyC" && level) compare = compare ? 0 : 0.5;
   else if (e.code === "KeyH") hud.visible = !hud.visible;
   else if (e.code === "KeyT") tomorrow();
   else if (/^Digit[1-4]$/.test(e.code)) at(hours[+e.code[5]! - 1]!);
@@ -425,12 +452,12 @@ let level = 0;
 while (spines.bytes / 4 ** level > 4 * 2 ** 30) level++;
 
 // ---- Every frame
-const view = pass(scene, camera);
-view.renderTarget.texture.userData.threeRTMainView = true; // The engine does not look into Fn for it.
+const view = web ? web.view(scene, camera, list) : pass(scene, camera);
+if ("renderTarget" in view) view.renderTarget.texture.userData.threeRTMainView = true; // The engine does not look into Fn for it.
 const gauge = meter(view),
   pipeline = new THREE.RenderPipeline(
     renderer,
-    develop(beams(view, camera).mul(look.exposure), VIEW.hud ? hud.node : undefined, VIEW.glow, gauge.node),
+    develop(beams(view, camera).mul(look.exposure), VIEW.hud && !web ? hud.node : undefined, VIEW.glow, gauge.node),
   );
 pipeline.outputColorTransform = false;
 let last = performance.now(),
@@ -453,6 +480,7 @@ renderer.setAnimationLoop(() => {
     dt = VIEW.step || Math.min(0.1, (now - last) / 1000);
   last = now;
   times.push(dt * 1000);
+  web?.pace(now, shelves.length === spines.layers);
   if (times.length > 120) times.shift();
   for (let k = 0; k < VIEW.pace && shelves.length < spines.layers; k++) fill();
   clock += dt;
@@ -506,9 +534,10 @@ renderer.setAnimationLoop(() => {
     book: b && w && { ...info(b), place: say.place(w.tier, w.press, w.shelf, cat.id[b.n]!) },
     near: !!reader.at && !take,
     split,
-    ppm: [VIEW.ppm / 2 ** level, VIEW.ppm],
+    ppm: [ppm / 2 ** level, ppm],
     find: search && { text: search.text, list: search.list.map(info), at: search.at },
     keys: tour < 0 && !take,
+    small: !level,
     title,
   });
   pipeline.render();

@@ -16,14 +16,18 @@ interface Line {
 
 /** Sets type: letters into `out`, at a place in the atlas in texels. */
 class Setter {
-  readonly gold = new Float32Array(12 * 90000);
-  readonly ink = new Float32Array(12 * 90000);
+  readonly gold: Float32Array<ArrayBuffer>;
+  readonly ink: Float32Array<ArrayBuffer>;
   golds = 0;
   inks = 0;
   constructor(
     readonly type: Glyphs,
     readonly ppmm: number,
-  ) {}
+    readonly letters: number,
+  ) {
+    this.gold = new Float32Array(12 * letters);
+    this.ink = new Float32Array(12 * letters);
+  }
 
   width(face: number, text: string, track = 0) {
     let w = 0;
@@ -354,7 +358,9 @@ export interface Atlas {
   size: number;
   bytes: number;
   bake(layer: number): void;
+  /** All are printed: gives back what was only for the printing. */
   done(): void;
+  free(): void;
 }
 
 /** Makes the two arrays (colour with gold in alpha, normal) and what prints a layer of them. */
@@ -397,10 +403,13 @@ export function atlas(
   const frame = buffer(16, GPUBufferUsage.UNIFORM);
   device.queue.writeBuffer(frame, 0, new Float32Array([size, ppmm, 0, 0]));
   const S = GPUBufferUsage.STORAGE,
-    spines = buffer(4096 * 96, S),
-    marks = buffer(4096 * 32, S),
-    gold = buffer(48 * 90000, S),
-    ink = buffer(48 * 90000, S);
+    // The coarser the spines, the more of them share a texture.
+    most = Math.max(...ends.map((e, i) => e - (ends[i - 1] ?? 0))),
+    letterRoom = Math.max(90000, most * 80),
+    spines = buffer(most * 96, S),
+    marks = buffer(most * 32, S),
+    gold = buffer(48 * letterRoom, S),
+    ink = buffer(48 * letterRoom, S);
 
   // The letters, with their smaller sizes.
   const n = type.size,
@@ -556,8 +565,8 @@ export function atlas(
     m.image = { width: size, height: size, depth: layers } as never;
     return m;
   };
-  const set = new Setter(type, ppmm),
-    data = new Float32Array(4096 * 24);
+  const set = new Setter(type, ppmm, letterRoom),
+    data = new Float32Array(most * 24);
   return {
     colour: wrap(outColour, THREE.RGBA_BPTC_Format, THREE.SRGBColorSpace),
     normal: wrap(outNormal, THREE.RED_GREEN_RGTC2_Format, THREE.NoColorSpace),
@@ -568,7 +577,6 @@ export function atlas(
       const run = books.slice(layer ? ends[layer - 1]! : 0, ends[layer]!),
         paper: number[] = [];
       set.golds = set.inks = 0;
-      if (run.length > 4096) throw new Error("a layer has too many books");
       run.forEach((b, i) => {
         const t = compose(b, cat, set, ppm, paper),
           cloth = b.style === Style.Quarter ? Style.Quarter : b.style;
@@ -655,6 +663,11 @@ export function atlas(
           );
       });
       q.submit([e.finish()]);
+    },
+    free() {
+      this.done();
+      outColour.destroy();
+      outNormal.destroy();
     },
     done() {
       for (const t of [colour, height, letters]) t.destroy();
