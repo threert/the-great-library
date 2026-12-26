@@ -1,18 +1,20 @@
 #!/bin/zsh
-# tools/publish.sh: builds the page and puts it on the branch gh-pages, which GitHub serves.
+# tools/publish.sh: builds the page, puts it on library.threert.app (web/wrangler.jsonc) and looks whether it is there.
 set -e
 cd ${0:a:h}/..
 node tools/web.ts
 for f in film.mp4 card.jpg; do [ -e out/web/$f ] || { echo "Run tools/web-film.sh first."; exit 1; }; done
-pages=$PWD/out/pages
-git worktree prune
-if [ ! -e $pages ]; then
-  git fetch -q origin gh-pages 2> /dev/null && git worktree add -B gh-pages $pages origin/gh-pages || git worktree add --orphan -b gh-pages $pages
-fi
-rsync -a --delete --exclude .git out/web/ $pages/
-touch $pages/.nojekyll
-cd $pages
-git add -A
-git diff --cached --quiet && { echo "Nothing new."; exit 0; }
-git commit -q -m "The page at $(git -C ../.. rev-parse --short HEAD)" ${TRAILER:+-m $TRAILER}
-git push origin gh-pages
+node --test tests/worker.test.ts > /dev/null || { echo "web/worker.ts fails its test."; exit 1; }
+npx --yes wrangler@4 deploy --config web/wrangler.jsonc
+
+# A new name takes a while until every server knows it, and an old version a few seconds until it is gone.
+page=https://library.threert.app
+for try in {1..30}; do
+  curl -sf -m 20 $page/ | grep -q $page/card.jpg &&
+    curl -sf -m 20 $page/app.js | cmp -s - out/web/app.js &&
+    [ "$(curl -s -m 20 -o /dev/null -w '%{http_code} %{size_download}' -H 'Range: bytes=16-47' $page/film.mp4)" = "206 32" ] &&
+    { echo "$page is there."; exit 0; }
+  sleep 5
+done
+echo "Deployed, but $page does not answer with this version yet."
+exit 1

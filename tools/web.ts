@@ -1,6 +1,6 @@
 // node tools/web.ts [--serve]: the library for a browser, in out/web.
 import { build, context, type BuildOptions, type Plugin } from "esbuild";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const root = join(import.meta.dirname, ".."),
@@ -8,11 +8,14 @@ const root = join(import.meta.dirname, ".."),
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 cpSync(join(root, "assets"), join(out, "assets"), { recursive: true });
-cpSync(join(root, "web"), out, { recursive: true });
+cpSync(join(root, "web/index.html"), join(out, "index.html"));
 // For browsers that cannot run it: tools/film.sh draws the film, tools/web-film.sh makes it small.
 for (const f of ["film.mp4", "card.jpg"])
   if (existsSync(join(root, "out/page", f))) cpSync(join(root, "out/page", f), join(out, f));
   else console.log(`without ${f}`);
+// The Worker has to know how long the film is (web/worker.ts).
+const film = statSync(join(out, "film.mp4"), { throwIfNoEntry: false });
+writeFileSync(join(root, "out/film.json"), JSON.stringify({ bytes: film?.size ?? 0 }));
 /**
  * three.js's upscaler keeps the colour of fine details from earlier pictures, whatever the light does meanwhile: while
  * it changes, the old light stays behind as grains. `hold` (src/browser.ts) lets go of them as long as that lasts.

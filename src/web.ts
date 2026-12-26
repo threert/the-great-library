@@ -3,7 +3,8 @@ import { browser, type Page } from "./browser.ts";
 import { density } from "./fit.ts";
 
 const $ = (id: string) => document.getElementById(id)!,
-  body = document.body.classList;
+  body = document.body.classList,
+  q = new URLSearchParams(location.search);
 
 /** The scene is printed in BC textures by WebGPU. Where that is missing, there is the film. */
 async function able() {
@@ -23,6 +24,7 @@ browser.show = (p: Page) => {
     document.body.append(p.hud);
   }
   $("ppm").textContent = p.ppm.toLocaleString("en-US");
+  if (q.has("ppm")) $("why").textContent = "Here";
   $("day").onclick = p.day;
   $("book").onclick = p.book;
   body.add("open");
@@ -32,8 +34,7 @@ browser.show = (p: Page) => {
   }, 6000);
 };
 
-const q = new URLSearchParams(location.search),
-  VIEW: Record<string, unknown> = {};
+const VIEW: Record<string, unknown> = {};
 for (const k of ["ppm", "scale", "split"]) if (q.has(k)) VIEW[k] = Number(q.get(k));
 for (const k of ["hour", "view", "book", "lang"]) if (q.has(k)) VIEW[k] = q.get(k);
 // A page is not told what memory is free, only roughly how much the computer has. A twelfth of that is for the spines.

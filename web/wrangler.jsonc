@@ -1,0 +1,18 @@
+// The page on library.threert.app. tools/publish.sh builds out/web and deploys it with this file.
+{
+  "name": "the-great-library",
+  // The Cloudflare account that holds the zone threert.app.
+  "account_id": "5e97b4b91f8abaf2de54de9f866bfcae",
+  "main": "worker.ts",
+  "compatibility_date": "2026-11-09",
+  "assets": { "directory": "../out/web", "binding": "ASSETS", "run_worker_first": ["/film.mp4"] },
+  // The custom domain brings the DNS record and the certificate. Its route is there because the platform's own,
+  // *.threert.app/*, would answer first: the more specific one wins.
+  "routes": [
+    { "pattern": "library.threert.app", "custom_domain": true },
+    { "pattern": "library.threert.app/*", "zone_name": "threert.app" },
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+}
