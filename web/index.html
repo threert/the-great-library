@@ -147,6 +147,12 @@
       padding: 0 22px;
       max-width: 640px;
     }
+    /* A phone has no use for the link: the app would only say that the scene needs a keyboard and a mouse. */
+    @media (pointer: coarse) {
+      .mouse {
+        display: none;
+      }
+    }
     @media (max-width: 700px) {
       #side {
         padding: 14px;
@@ -167,6 +173,9 @@
       </p>
       <p>In ThreeRT: ray traced, and as fine as the memory you have left allows</p>
       <a id="app" href="threert://github.com/threert/the-great-library">Open in ThreeRT ↗</a><br />
+      <span id="none" hidden
+        >Nothing opened? <a href="https://threert.dev/download/">Install ThreeRT</a>, then press the button again.<br
+      /></span>
       <a href="https://threert.dev/download/">Get ThreeRT</a> &nbsp;·&nbsp;
       <a href="https://github.com/threert/the-great-library">Code of this scene</a><br />
       <button id="day">Let a day pass</button><button id="book">Any book</button>
@@ -174,11 +183,13 @@
     <div id="still">
       <video id="film" muted loop playsinline controls poster="card.jpg"></video>
       <p>
-        The scene itself needs WebGPU with BC textures, which this browser does not offer: on a computer, try Chrome or
-        Edge, or <a href="threert://github.com/threert/the-great-library">open it in ThreeRT</a> (<a
-          href="https://threert.dev/download/"
-          >get the app</a
-        >). This is the film of that version.
+        This is the film. The library itself is for computers: open library.threert.app there, in Chrome or Edge<span
+          class="mouse"
+          >, or <a href="threert://github.com/threert/the-great-library">open it in ThreeRT</a> (<a
+            href="https://threert.dev/download/"
+            >get the app</a
+          >)</span
+        >.
         <a href="https://github.com/threert/the-great-library">Code of the scene</a>
       </p>
     </div>

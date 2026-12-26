@@ -27,6 +27,8 @@ browser.show = (p: Page) => {
   if (q.has("ppm")) $("why").textContent = "Here";
   $("day").onclick = p.day;
   $("book").onclick = p.book;
+  // A browser does not say whether there was an app for the link.
+  $("app").onclick = () => void setTimeout(() => ($("none").hidden = false), 1500);
   body.add("open");
   // Whoever only watches gets to see the light move, too.
   setTimeout(() => {
