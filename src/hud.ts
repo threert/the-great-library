@@ -22,6 +22,8 @@ export interface Shown {
   /** The spines fit into 4 GiB as they are, so there is nothing to compare. */
   small?: boolean;
   title: number;
+  /** There are no keys, and the lower right corner is a thumb's. */
+  touch: boolean;
 }
 const GOLD = "#e8bf6a",
   PAPER = "#f3ead6",
@@ -85,6 +87,17 @@ export class Hud {
     (g as any).letterSpacing = "0px";
     return w;
   }
+  private lines(s: string, font: string, w: number) {
+    this.g.font = font;
+    const all = [""];
+    for (const word of s.split(" ")) {
+      const last = all[all.length - 1]!,
+        more = last ? `${last} ${word}` : word;
+      if (last && this.g.measureText(more).width > w * 0.96) all.push(word);
+      else all[all.length - 1] = more;
+    }
+    return all;
+  }
   private cut(s: string, font: string, w: number) {
     this.g.font = font;
     if (this.g.measureText(s).width <= w) return s;
@@ -107,7 +120,9 @@ export class Hud {
     const { g, w, h } = this,
       m = Math.round(Math.min(w, h) * 0.045),
       n = Math.min(1.25, Math.max(0.8, h / 900)),
-      px = (x: number) => Math.round(x * n * 10) / 10;
+      px = (x: number) => Math.round(x * n * 10) / 10,
+      /** A phone held upright: what else stands beside each other comes one above the other. */
+      narrow = w < 700;
     g.clearRect(0, 0, w, h);
     this.map.needsUpdate = true;
     if (!this.visible) return;
@@ -118,12 +133,15 @@ export class Hud {
       g.fillStyle = q;
       g.fillRect(0, Math.min(y0, y1), w, Math.abs(y1 - y0));
     };
-    veil(h - px(260), h, 0.8);
+    veil(h - px(narrow ? 380 : 260), h, 0.8);
     if (s.title > 0.01) veil(px(200), 0, 0.62 * s.title);
     if (s.title > 0.01) {
       g.globalAlpha = s.title;
       this.write(say.title, m, m + px(30), `600 ${px(34)}px ${FACE}`, PAPER, "left", px(3));
-      this.write(say.sub(s.books), m, m + px(56), `400 ${px(15)}px ${FACE}`, DIM, "left", 0.3);
+      const font = `400 ${px(15)}px ${FACE}`;
+      this.lines(say.sub(s.books), font, w - 2 * m).forEach((l, i) =>
+        this.write(l, m, m + px(56 + i * 20), font, DIM, "left", 0.3),
+      );
       g.globalAlpha = 1;
     }
 
@@ -166,7 +184,8 @@ export class Hud {
     const line = (swatch: string, words: string, color: string) => {
       g.fillStyle = swatch;
       g.fillRect(x, Y - px(8), px(8), px(8));
-      this.write(words, x + px(14), Y, `400 ${px(13)}px ${FACE}`, color);
+      const font = `400 ${px(13)}px ${FACE}`;
+      this.write(this.cut(words, font, w - x - m - px(s.touch ? 160 : 14)), x + px(14), Y, font, color);
       Y += row;
     };
     const gib = (b: number) => (b / G).toFixed(2);
@@ -180,10 +199,18 @@ export class Hud {
     if (s.left !== null) line("rgba(243,234,214,0.30)", say.free(gib(s.left)), DIM);
 
     if (s.shelved < s.books)
-      this.write(say.filling(s.shelved, s.books), w - m, h - m, `400 ${px(18)}px ${FACE}`, PAPER, "right", 0.5);
+      this.write(
+        say.filling(s.shelved, s.books),
+        narrow ? m : w - m,
+        narrow ? y - px(132) : h - m,
+        `400 ${px(18)}px ${FACE}`,
+        PAPER,
+        narrow ? "left" : "right",
+        0.5,
+      );
     else {
       const list = (s.near ? say.back : say.keys).filter(k => k[0] !== "C" || !s.small);
-      if (s.keys || s.near)
+      if ((s.keys || s.near) && !s.touch)
         list.forEach(([k, v], i) => {
           const Y = h - m - (list.length - 1 - i) * px(20) + px(12);
           this.write(v!, w - m, Y, `400 ${px(13)}px ${FACE}`, DIM, "right");
@@ -192,13 +219,14 @@ export class Hud {
         });
       if (s.book && !s.find) {
         // Between the scale and the keys.
-        const from = x + wide + px(28),
-          room = w - m - px(230) - from,
-          X = from + room / 2;
+        const from = narrow ? m : x + wide + px(28),
+          room = w - m - (narrow ? 0 : px(230)) - from,
+          X = from + room / 2,
+          low = narrow ? y - px(140) : h - m;
         this.write(
           this.cut(s.book.title, `500 ${px(25)}px "EB Garamond", ${FACE}`, room),
           X,
-          h - m - px(34),
+          low - px(34),
           `500 ${px(25)}px "EB Garamond", ${FACE}`,
           PAPER,
           "center",
@@ -206,12 +234,12 @@ export class Hud {
         this.write(
           this.cut(s.book.author, `italic 400 ${px(17)}px "EB Garamond", ${FACE}`, room),
           X,
-          h - m - px(10),
+          low - px(10),
           `400 ${px(17)}px "EB Garamond", ${FACE}`,
           GOLD,
           "center",
         );
-        this.write(s.book.place, X, h - m + px(12), `400 ${px(13)}px ${FACE}`, DIM, "center");
+        this.write(s.book.place, X, low + px(12), `400 ${px(13)}px ${FACE}`, DIM, "center");
       }
     }
     if (s.split > 0.002 && s.split < 0.999) {

@@ -40,7 +40,12 @@ const upscaler: Plugin = {
       const s = readFileSync(path, "utf8"),
         line = "canLock.select( thinFeature, float( 0 ) )";
       if (s.split(line).length !== 2) throw new Error("another version of three.js: look at TAAUNode's lock again");
-      return { contents: s.replace(line, "canLock.select( thinFeature.mul( this.hold ), float( 0 ) )") };
+      return {
+        contents: s.replace(
+          line,
+          "canLock.select( thinFeature.mul( this.hold ).mul( motionFactor.mul( 48 ).oneMinus().max( 0 ) ), float( 0 ) )",
+        ),
+      };
     });
   },
 };
@@ -53,7 +58,7 @@ const o: BuildOptions = {
   splitting: true,
   format: "esm",
   target: "es2022",
-  minify: true,
+  minify: !process.argv.includes("--plain"),
   legalComments: "linked",
   logLevel: "info",
 };

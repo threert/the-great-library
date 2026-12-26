@@ -357,7 +357,8 @@ export interface Atlas {
   layers: number;
   size: number;
   bytes: number;
-  bake(layer: number): void;
+  /** Prints a layer: with the books that `ends` gives it, or others. */
+  bake(layer: number, run?: Book[]): void;
   /** All are printed: gives back what was only for the printing. */
   done(): void;
   free(): void;
@@ -565,7 +566,7 @@ export function atlas(
     m.image = { width: size, height: size, depth: layers } as never;
     return m;
   };
-  const set = new Setter(type, ppmm, letterRoom),
+  let set = new Setter(type, ppmm, letterRoom),
     data = new Float32Array(most * 24);
   return {
     colour: wrap(outColour, THREE.RGBA_BPTC_Format, THREE.SRGBColorSpace),
@@ -573,9 +574,8 @@ export function atlas(
     layers,
     size,
     bytes,
-    bake(layer) {
-      const run = books.slice(layer ? ends[layer - 1]! : 0, ends[layer]!),
-        paper: number[] = [];
+    bake(layer, run = books.slice(layer ? ends[layer - 1]! : 0, ends[layer]!)) {
+      const paper: number[] = [];
       set.golds = set.inks = 0;
       run.forEach((b, i) => {
         const t = compose(b, cat, set, ppm, paper),
@@ -670,6 +670,8 @@ export function atlas(
       outNormal.destroy();
     },
     done() {
+      set = new Setter(type, ppmm, 0);
+      data = new Float32Array(0);
       for (const t of [colour, height, letters]) t.destroy();
       for (const b of [spines, marks, gold, ink, packed, frame]) b.destroy();
     },

@@ -3,6 +3,7 @@ import * as THREE from "three/webgpu";
 import { ALONG, BAY, GALLERY, L, TIER, TIERS, TOP, W } from "./plan.ts";
 import { Finder } from "./find.ts";
 import type { Book } from "./shelve.ts";
+import type { Wish } from "@threert/three/controls";
 
 const V = THREE.Vector3,
   smooth = (t: number) => t * t * t * (t * (6 * t - 15) + 10);
@@ -27,12 +28,12 @@ const facing = (eye: THREE.Vector3, look: THREE.Vector3) =>
 /** How far behind the line of columns a point is: below 0 in the court. */
 export const behind = (p: THREE.Vector3) => Math.max(Math.abs(p.x) - W / 2, Math.abs(p.z) - L / 2);
 
+const STILL: Wish = { move: { x: 0, y: 0 }, rise: 0, fast: false, look: { dx: 0, dy: 0 } };
 export class Reader {
-  keys = new Set<string>();
   speed = new V();
-  flight?: Flight;
-  home?: Pose;
-  at?: Book;
+  flight?: Flight | undefined;
+  home?: Pose | undefined;
+  at?: Book | undefined;
   yaw = 0;
   pitch = 0;
   busy = 0;
@@ -60,11 +61,11 @@ export class Reader {
     this.yaw = e.y;
     this.pitch = e.x;
   }
-  turn(dx: number, dy: number) {
-    if (this.flight) return;
-    const k = (this.camera.fov / 58) * 0.0032;
-    this.yaw += dx * k;
-    this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch + dy * k));
+  /** Less for a lens that shows less. */
+  private turn({ dx, dy }: Wish["look"]) {
+    const k = this.camera.fov / 58;
+    this.yaw -= dx * k;
+    this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch - dy * k));
     this.camera.quaternion.setFromEuler(new THREE.Euler(this.pitch, this.yaw, 0, "YXZ"));
   }
 
@@ -146,7 +147,13 @@ export class Reader {
     }
   }
 
-  step(dt: number) {
+  step(dt: number, { move, rise, fast, look }: Wish = STILL) {
+    // Whoever wants to go or look somewhere does so at once, also in the middle of a flight.
+    if (this.flight && (move.x || move.y || rise || look.dx || look.dy)) {
+      this.flight = this.at = this.home = undefined;
+      this.fov = 58;
+      this.read();
+    }
     const f = this.flight,
       c = this.camera;
     if (f) {
@@ -167,23 +174,17 @@ export class Reader {
       }
       return;
     }
-    const k = this.keys,
-      w = new V(
-        +(k.has("KeyD") || k.has("ArrowRight")) - +(k.has("KeyA") || k.has("ArrowLeft")),
-        0,
-        +(k.has("KeyS") || k.has("ArrowDown")) - +(k.has("KeyW") || k.has("ArrowUp")),
-      );
-    const up = +k.has("KeyE") - +k.has("KeyQ"),
-      fast = k.has("ShiftLeft") || k.has("ShiftRight") ? 3 : 1;
-    if (w.lengthSq() || up) {
+    if (look.dx || look.dy) this.turn(look);
+    const w = new V(move.x, 0, -move.y);
+    if (w.lengthSq() || rise) {
       this.at = undefined;
       this.home = undefined;
     }
     w.applyQuaternion(c.quaternion);
-    w.y += up;
+    w.y += rise;
     if (w.lengthSq() > 1) w.normalize();
     // Slower near the books, to look at them.
-    const pace = 2.6 * fast * (behind(c.position) > 0.9 ? 0.45 : 1);
+    const pace = 2.6 * (fast ? 3 : 1) * (behind(c.position) > 0.9 ? 0.45 : 1);
     this.speed.lerp(w.multiplyScalar(pace), 1 - Math.exp(-dt * 7));
     const was = c.position.clone();
     c.position.addScaledVector(this.speed, dt);

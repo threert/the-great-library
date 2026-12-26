@@ -76,8 +76,9 @@ class Hall extends (VXGIVolume as any) {
   _voxelize(renderer: unknown) {
     this.model.updateMatrixWorld(true);
     super._voxelize(renderer, this.model);
-    // Made once, and only the voxels are needed from here on.
+    // Made once, and only the voxels are needed from here on: the lights ask the card for the triangles.
     this.model.clear();
+    (this as any)._triangleAttribute.array = new Float32Array(0);
   }
   /** Names the present state of the lights: a new name makes the volume take them in again. */
   _collectLights(_: unknown, scene: THREE.Scene) {
@@ -365,12 +366,14 @@ export const browser = {
     }
   },
   show: (_: Page) => {},
+  /** There is a book before the reader, or there is not. */
+  reading: (_: boolean) => {},
   prepare(renderer: THREE.WebGPURenderer) {
     (renderer as any).lighting = new ClusteredLighting(MOST, 32, 24, 48);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
   },
-  sun(l: THREE.DirectionalLight) {
+  sun(l: THREE.DirectionalLight, size: number) {
     const c = l.shadow.camera,
       r = 20;
     c.left = c.bottom = -r;
@@ -378,7 +381,7 @@ export const browser = {
     c.near = 20;
     c.far = 85;
     l.target.position.y = 10;
-    l.shadow.mapSize.set(4096, 4096);
+    l.shadow.mapSize.set(size, size);
     l.shadow.bias = -0.0004;
     l.shadow.normalBias = 0.03;
     l.shadow.radius = 2.5;
@@ -388,7 +391,7 @@ export const browser = {
     sky.value.setRGB(c(0), c(1), c(2));
   },
   /** Draws the scene. The result has what the rest of the film takes from three.js's own pass. */
-  view(scene: THREE.Scene, camera: THREE.PerspectiveCamera, list: Book[], voxels = 144) {
+  view(scene: THREE.Scene, camera: THREE.PerspectiveCamera, list: Book[], voxels: number) {
     scene.traverse(o => {
       const l = o as THREE.PointLight;
       if (l.isLight && !(l as unknown as THREE.DirectionalLight).isDirectionalLight) l.castShadow = false;
@@ -420,7 +423,18 @@ export const browser = {
       main.setResolutionScale(s);
     };
     resize(SCALES[step]!);
-    return { gi, getTextureNode: () => smooth.getTextureNode(), getViewZNode: () => first.getViewZNode() };
+    return {
+      gi,
+      getTextureNode: () => smooth.getTextureNode(),
+      getViewZNode: () => first.getViewZNode(),
+      /**
+       * Compiles the shaders of all things that are in the scene, while the page goes on. A phone that has never seen
+       * them needs half a minute, and would stand still that long if the first picture asked for all of them at once.
+       */
+      async compile(renderer: THREE.WebGPURenderer) {
+        for (const p of [first, main]) await (p as any).compileAsync(renderer);
+      },
+    };
   },
 };
 export type Browser = typeof browser;

@@ -16,7 +16,7 @@ It is a three.js scene for [ThreeRT](https://github.com/meshy-dev/ThreeRT), whic
 
 [![A gallery in Chrome; at the upper right the page says how fine it made the spines for this computer](docs/browser.jpg)](https://library.threert.app)
 
-**[library.threert.app](https://library.threert.app)** runs the scene in Chrome on a computer. It makes the spines as fine as the memory of your machine suggests, and lights the hall without ray tracing ([how](#in-a-browser)). “Open in ThreeRT” on the page opens the same scene in the [ThreeRT app](https://threert.dev/download/) (0.6.10 or later, on a computer with hardware ray tracing). There the same code has ray-traced light, and spines as fine as the memory left allows: every one at full resolution if about 15 GiB are free.
+**[library.threert.app](https://library.threert.app)** runs the scene in a browser, on computers and on phones. It makes the spines as fine as the memory of your machine suggests, and lights the hall without ray tracing ([how](#in-a-browser)). “Open in ThreeRT” on the page opens the same scene in the [ThreeRT app](https://threert.dev/download/) (0.6.10 or later, on a computer with hardware ray tracing). There the same code has ray-traced light, and spines as fine as the memory left allows: every one at full resolution if about 15 GiB are free.
 
 ## Run it from the source
 
@@ -72,9 +72,23 @@ On ThreeRT it can ask both: `ThreeRT.memory.footprint()` is what the program tak
 
 ## In a browser
 
-[library.threert.app](https://library.threert.app) is the same code with other light, since a browser has no ray tracing: a shadow map for the sun, the lamps without shadows of their own, and the light thrown back followed through a grid of voxels (three.js's VXGI, changed to take hundreds of lamps). That is not baked either, so T works there too. It chooses between 256 and 1,024 pixels for a metre of spine by the memory that the browser reports, and says which it took; `?ppm=2048` asks for all.
+[library.threert.app](https://library.threert.app) is the same code with other light, since a browser has no ray tracing: a shadow map for the sun, the lamps without shadows of their own, and the light thrown back followed through a grid of voxels (three.js's VXGI, changed to take hundreds of lamps). That is not baked either, so T works there too. 
 
-It needs WebGPU with BC textures. Tested with Chrome 159 on the M5 only: 17 – 25 ms for a frame at 1080p, the longer ones while the light moves. Elsewhere, phones included, the page shows the film.
+A browser does not say how much a page may take, and ends one that takes too much: Safari on an iPhone 17 Pro Max at 2 GiB, scripts and graphics together. So the page lists what it can be (`src/web.ts`), and ThreeRT's [`start()`](https://github.com/meshy-dev/ThreeRT/blob/main/docs/HOSTS.md#a-page-that-fits-every-device) takes the finest that is safe, counts while it runs, and goes one lower before it is too much:
+
+| Takes | Pixels for a metre of spine | |
+| --- | --- | --- |
+| 5.6 GiB | 1,024 | |
+| 4.4 GiB | 704 | |
+| 3.6 GiB | 448 | |
+| 2.7 GiB | 448 | smaller pictures, shadow map and voxels |
+| 1 GiB | 256 | the same; phones get this one |
+
+In all of them the two hundred books before you are printed again at the full 2,048, so any title can be read. `?ppm=2048` asks for everything at once.
+
+Keys, mouse, controller and thumbs come from ThreeRT, too (`@threert/three/controls`): the page declares the ways it can be played, and nothing in it asks which device this is. On a phone the left thumb walks, the right one looks around, and a tap goes to a book.
+
+It needs WebGPU with BC textures; without them the page shows the film. Tested with Chrome 159 on the M5 (17 – 25 ms for a frame at 1080p, the longer ones while the light moves) and with Safari 27 on an iPhone 17 Pro Max (25 – 40 ms). The first visit takes a phone about 25 seconds, because it compiles the shaders.
 
 ```sh
 node tools/web.ts --serve      # builds out/web and serves it on 127.0.0.1:8321

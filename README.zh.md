@@ -16,7 +16,7 @@
 
 [![Chrome 里的一条回廊，右上角写着网页为这台电脑选了多细的书脊](docs/browser.jpg)](https://library.threert.app)
 
-**[library.threert.app](https://library.threert.app)** 在电脑上的 Chrome 里运行这个场景。它按机器的内存决定书脊印多细，照明不用光线追踪（[具体做法](#在浏览器里)）。页面上的 “Open in ThreeRT” 会在 [ThreeRT 客户端](https://threert.dev/download/)里打开同一个场景（需要 0.6.10 或更新的版本，以及支持硬件光追的电脑）。同一份代码在那里有光线追踪，书脊按剩余内存能印多细就印多细，空出约 15 GiB 时全部是最高精度。
+**[library.threert.app](https://library.threert.app)** 在浏览器里运行这个场景，电脑和手机都可以。它按机器的内存决定书脊印多细，照明不用光线追踪（[具体做法](#在浏览器里)）。页面上的 “Open in ThreeRT” 会在 [ThreeRT 客户端](https://threert.dev/download/)里打开同一个场景（需要 0.6.10 或更新的版本，以及支持硬件光追的电脑）。同一份代码在那里有光线追踪，书脊按剩余内存能印多细就印多细，空出约 15 GiB 时全部是最高精度。
 
 ## 从源码运行
 
@@ -72,9 +72,23 @@ Chrome 给一个标签页的脚本约 4 GiB 的堆，网页自己改不了。`to
 
 ## 在浏览器里
 
-[library.threert.app](https://library.threert.app) 是同一份代码，只换了光照，因为浏览器没有光线追踪：太阳用阴影贴图，灯没有各自的阴影，反弹光在体素网格里计算（three.js 的 VXGI，改成能容纳几百盏灯）。这同样不是烘焙，所以 T 键在网页里也有效。网页按浏览器报告的内存，在每米书脊 256 到 1,024 像素之间选择，并在画面上写明；`?ppm=2048` 可以要求全精度。
+[library.threert.app](https://library.threert.app) 是同一份代码，只换了光照，因为浏览器没有光线追踪：太阳用阴影贴图，灯没有各自的阴影，反弹光在体素网格里计算（three.js 的 VXGI，改成能容纳几百盏灯）。这同样不是烘焙，所以 T 键在网页里也有效。
 
-需要支持 BC 贴图的 WebGPU。只在 M5 的 Chrome 159 上测过：1080p 一帧 17 – 25 毫秒，光在变化时偏慢。其他环境（包括手机）会改放影片。
+浏览器不会告诉网页能用多少内存，用多了就直接关掉：iPhone 17 Pro Max 的 Safari 上限是 2 GiB，脚本和显存合计。所以网页只列出自己有哪几档（`src/web.ts`），由 ThreeRT 的 [`start()`](https://github.com/meshy-dev/ThreeRT/blob/main/docs/HOSTS.md#a-page-that-fits-every-device) 选出安全的最高一档，运行时持续计数，在超出之前降一档：
+
+| 占用 | 每米书脊的像素 | |
+| --- | --- | --- |
+| 5.6 GiB | 1,024 | |
+| 4.4 GiB | 704 | |
+| 3.6 GiB | 448 | |
+| 2.7 GiB | 448 | 图片、阴影贴图和体素也更小 |
+| 1 GiB | 256 | 同上，手机用这一档 |
+
+无论哪一档，眼前的两百本书都会按 2,048 的最高精度重印，所以每个书名都能看清。`?ppm=2048` 可以要求全部最高精度。
+
+键盘、鼠标、手柄和触屏操作也来自 ThreeRT（`@threert/three/controls`）：网页声明自己支持哪些玩法，代码里没有任何针对具体设备的判断。手机上左手拇指走动，右手拇指转头，点一下书就过去。
+
+需要支持 BC 贴图的 WebGPU。没有的话改放影片。测过 M5 的 Chrome 159（1080p 一帧 17 – 25 毫秒，光在变化时偏慢）和 iPhone 17 Pro Max 的 Safari 27（25 – 40 毫秒）。手机第一次打开要编译着色器，约 25 秒。
 
 ```sh
 node tools/web.ts --serve      # 构建到 out/web，并在 127.0.0.1:8321 提供访问

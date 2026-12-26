@@ -20,10 +20,12 @@ import {
   vec2,
   vec3,
 } from "three/tsl";
+import { shrink } from "./lean.ts";
 import { L, TIER, W } from "./plan.ts";
 
-const load = async (name: string, srgb: boolean) => {
+const load = async (name: string, srgb: boolean, most: number) => {
   const t = await new THREE.TextureLoader().loadAsync(`assets/tex/${name}.jpg`);
+  await shrink(t, most);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 8;
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -34,7 +36,8 @@ export const lampPower = uniform(1),
   lampTiers = uniform(5);
 const lampLight = lampPower.mul(clamp(lampTiers.sub(floor(positionWorld.y.div(TIER))), 0, 1));
 
-export async function materials() {
+/** `most`: pixels along a side of a picture. */
+export async function materials(most: number) {
   const names = ["walnut_veneer_02", "european_walnut_veneer_04", "herringbone_parquet"],
     T: Record<string, THREE.Texture> = {};
   await Promise.all([
@@ -44,14 +47,14 @@ export async function materials() {
         ["nor", false],
         ["rough", false],
       ].map(async ([m, s]) => {
-        T[`${n}_${m}`] = await load(`${n}_${m}`, s as boolean);
+        T[`${n}_${m}`] = await load(`${n}_${m}`, s as boolean, most);
       }),
     ),
     (async () => {
-      T.leather = await load("leather_red_03_nor", false);
+      T.leather = await load("leather_red_03_nor", false, most);
     })(),
     (async () => {
-      T.marble_01_diff = await load("marble_01_diff", true);
+      T.marble_01_diff = await load("marble_01_diff", true, most);
     })(),
   ]);
   const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardNodeMaterial(o);

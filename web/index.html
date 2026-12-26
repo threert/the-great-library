@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
   <title>The Great Library: 78,572 books in three.js</title>
   <meta
     name="description"
@@ -147,44 +147,64 @@
       padding: 0 22px;
       max-width: 640px;
     }
-    /* A phone has no use for the link: the app would only say that the scene needs a keyboard and a mouse. */
-    @media (pointer: coarse) {
-      .mouse {
-        display: none;
-      }
+    /* Played by touch: the apps for phones do not have this scene, so there is no link to them. */
+    .touch .mouse,
+    .touch #side p {
+      display: none !important;
+    }
+    .touch button {
+      padding: 9px 16px;
+    }
+    /* Above the scale of memory, and only while there is something to walk in. */
+    .threert-stick {
+      bottom: calc(150px + env(safe-area-inset-bottom));
+      transition: opacity 0.4s;
+    }
+    /* The title of a book is there. A thumb still walks away from it. */
+    .reading .threert-stick {
+      opacity: 0;
     }
     @media (max-width: 700px) {
       #side {
-        padding: 14px;
-        font-size: 13px;
+        inset: 104px auto auto 0;
+        padding: 0 14px;
+        text-align: left;
       }
       #side p {
         display: none;
+      }
+      button {
+        margin: 0 8px 0 0;
       }
     }
   </style>
   <body>
     <div id="wait">
-      <b>The Great Library</b><span>Fetching 24 MB, then printing 78,572 spines on your graphics card</span>
+      <b>The Great Library</b><span>Fetching 24 MB, then printing 78,572 spines on your graphics card.</span
+      ><span>The first time this takes a while.</span>
     </div>
     <div id="side">
       <p>
-        <span id="why">Chosen for this computer</span>: rasterized, <span id="ppm"></span> pixels per metre of spine
+        <span id="why">Chosen for this device</span>: rasterized, <span id="ppm"></span> pixels per metre of spine,
+        2,048 for those before you
       </p>
       <p>In ThreeRT: ray traced, and as fine as the memory you have left allows</p>
-      <a id="app" href="threert://github.com/threert/the-great-library">Open in ThreeRT ↗</a><br />
+      <a id="app" class="mouse" href="threert://github.com/threert/the-great-library">Open in ThreeRT ↗</a
+      ><br class="mouse" />
       <span id="none" hidden
         >Nothing opened? <a href="https://threert.dev/download/">Install ThreeRT</a>, then press the button again.<br
       /></span>
-      <a href="https://threert.dev/download/">Get ThreeRT</a> &nbsp;·&nbsp;
-      <a href="https://github.com/threert/the-great-library">Code of this scene</a><br />
+      <span class="mouse"
+        ><a href="https://threert.dev/download/">Get ThreeRT</a> &nbsp;·&nbsp;
+        <a href="https://github.com/threert/the-great-library">Code of this scene</a><br
+      /></span>
       <button id="day">Let a day pass</button><button id="book">Any book</button>
     </div>
     <div id="still">
       <video id="film" muted loop playsinline controls poster="card.jpg"></video>
       <p>
-        This is the film. The library itself is for computers: open library.threert.app there, in Chrome or Edge<span
-          class="mouse"
+        This is the film. The library itself needs a browser with WebGPU and a device of the last years: open
+        library.threert.app in Safari, Chrome or Edge<span class="mouse"
           >, or <a href="threert://github.com/threert/the-great-library">open it in ThreeRT</a> (<a
             href="https://threert.dev/download/"
             >get the app</a

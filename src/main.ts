@@ -1,12 +1,14 @@
 // The Great Library: 78,572 books, one for every text of Project Gutenberg, each with a spine of its own, all in memory at once.
 import * as THREE from "three/webgpu";
+import { createWalkControls, inputScheme } from "@threert/three/controls";
 import { equirectUV, pass, texture } from "three/tsl";
 import { cases, L, TIER, TIERS, W } from "./plan.ts";
 import { pack, shelve, type Book, type Catalog } from "./shelve.ts";
 import { faces, glyphs } from "./glyphs.ts";
 import { atlas } from "./spines.ts";
 import * as books from "./books.ts";
-import { MODEST, REST, density, room } from "./fit.ts";
+import { Close } from "./close.ts";
+import { FINEST, MODEST, REST, density, room } from "./fit.ts";
 import { hall } from "./hall.ts";
 import { furnish, subjects } from "./furnish.ts";
 import { materials, lampPower, lampTiers } from "./materials.ts";
@@ -14,10 +16,11 @@ import { HOURS, Sky, moment, sunAt, type Hour } from "./sky.ts";
 import { air, beams, develop, look, meter } from "./air.ts";
 import { Finder } from "./find.ts";
 import { Hud } from "./hud.ts";
-import { Reader, TOUR, type Pose } from "./walk.ts";
+import { Reader, TOUR, behind, type Pose } from "./walk.ts";
 import { Guide, Lanterns, day } from "./show.ts";
 import { BURST, Take, type Stage } from "./take.ts";
 import { say } from "./words.ts";
+import { lean, once } from "./lean.ts";
 import type { Browser } from "./browser.ts";
 declare const ThreeRT: {
   capabilities: { memory?: readonly string[] };
@@ -25,8 +28,7 @@ declare const ThreeRT: {
 };
 /** Only in a browser, which has no ray tracing: other light, put here by src/web.ts. */
 const web: Browser | undefined = (globalThis as any).BROWSER;
-if (!web && !ThreeRT.memory?.availableGpu)
-  throw new Error("This scene needs ThreeRT 0.6.10 or later. Please update ThreeRT.");
+if (!ThreeRT.memory?.availableGpu) throw new Error("This scene needs ThreeRT 0.6.10 or later. Please update ThreeRT.");
 
 /**
  * The spines are as fine as the memory left on the computer allows, unless told otherwise: `ppm`, pixels for a metre of
@@ -43,6 +45,12 @@ const VIEW = {
   hybrid: {},
   hud: true,
   near: 7,
+  /** Pixels along a side: of a texture of spines, and at most of the other pictures. */
+  size: 4096,
+  images: 2048,
+  /** In a browser: pixels along a side of the sun's shadows, and voxels along the hall. */
+  shadow: 4096,
+  voxels: 144,
   pace: 2,
   split: 0,
   glow: true,
@@ -53,7 +61,7 @@ const VIEW = {
   from: 0,
   ...(globalThis as any).VIEW,
 };
-const SIZE = 4096,
+const SIZE = VIEW.size,
   still = !!VIEW.view || !!VIEW.book;
 const renderer = new THREE.WebGPURenderer({
   antialias: false,
@@ -84,12 +92,13 @@ const scene = new THREE.Scene(),
   hud = new Hud(),
   reader = new Reader(camera);
 await renderer.init();
+if (web) lean(renderer);
 fit();
 addEventListener("resize", fit);
 const device = (renderer.backend as any).device as GPUDevice,
   /** What the program takes, and what the GPU can still take: null where nobody says, as in a browser. */
-  held = () => (!web && ThreeRT.capabilities.memory?.includes("gpu") ? ThreeRT.memory!.footprint() : null), // Without the GPU's share the number says nothing of the spines.
-  left = () => (web ? null : (ThreeRT.memory?.availableGpu?.() ?? null));
+  held = () => (ThreeRT.capabilities.memory?.includes("gpu") ? ThreeRT.memory!.footprint() : null), // Without the GPU's share the number says nothing of the spines.
+  left = () => ThreeRT.memory!.availableGpu!();
 if (!device.features.has("texture-compression-bc"))
   throw new Error("This scene is for computers: it needs a graphics chip with BC textures.");
 let t = performance.now();
@@ -101,14 +110,14 @@ const lap = (s: string) => {
 
 // ---- What there is
 const [cat] = await Promise.all([fetch("assets/catalog.json").then(r => r.json()) as Promise<Catalog>, faces()]),
-  { M, T } = await materials();
+  { M, T } = await materials(VIEW.images);
 lap("catalogue, typefaces, materials");
 const all = cases(),
   { books: list, subject } = shelve(cat, all);
 subject.forEach((v, k) => subjects.set(k, v));
 lap("shelves");
 const place = hall(scene, M, all),
-  more = await furnish(scene, M, all, place.many);
+  more = await furnish(scene, M, all, place.many, VIEW.images);
 lap("hall and furniture");
 const type = glyphs(cat);
 const free = left(),
@@ -137,7 +146,7 @@ const sun = new THREE.DirectionalLight();
 sun.castShadow = true;
 sun.userData.angularDiameter = 0.8;
 scene.add(sun, sun.target);
-web?.sun(sun);
+web?.sun(sun, VIEW.shadow);
 const lamps: [THREE.SpotLight | THREE.PointLight, number][] = [];
 const lamp = (at: THREE.Vector3, power: number, reach: number, angle: number, shadow: boolean, size: number) => {
   const c = new THREE.Color(1, 0.79, 0.57),
@@ -245,32 +254,64 @@ interface Shelf {
   box: THREE.Box3;
   fine: boolean;
 }
-const shelves: Shelf[] = [];
+const shelves: Shelf[] = [],
+  /** So many books at most are one thing: whoever comes near gets the details of these, and not of half the library. */
+  PIECE = 700;
+let printed = 0,
+  close: Close | undefined,
+  /** The shelves that leave some of their books to `close`. */
+  pieces: Shelf[] = [];
 function fill() {
-  const l = shelves.length;
-  spines.bake(l);
-  const run = list.slice(l ? ends[l - 1]! : 0, ends[l]!),
-    far = books.geometry(run, SIZE, ppm, false);
-  const mesh = new THREE.Mesh(far, cover);
-  mesh.castShadow = mesh.receiveShadow = true;
-  mesh.name = `books ${l}`;
-  scene.add(mesh);
-  shelves.push({ mesh, run, far, box: far.boundingBox!, fine: false });
-  if (shelves.length === spines.layers) {
+  const from = shelved();
+  spines.bake(printed++);
+  for (let i = from; i < shelved(); i += PIECE) {
+    const run = list.slice(i, Math.min(i + PIECE, shelved())),
+      far = books.geometry(run, SIZE, ppm, false);
+    if (web) once(far);
+    const mesh = new THREE.Mesh(far, cover);
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.name = `books ${shelves.length}`;
+    scene.add(mesh);
+    shelves.push({ mesh, run, far, box: far.boundingBox!, fine: false });
+  }
+  if (printed === spines.layers) {
     void device.queue.onSubmittedWorkDone().then(() => {
       spines.done();
+      if (web && ppm < FINEST) close = new Close(scene, device, type, cat, T.leather!);
+      type.free();
       lap("all spines printed and shelved");
     });
   }
 }
 /** Near books have their bands and curves, made when one comes near; those farther off are plain. */
-function detail(most = 1) {
+function detail(dt: number, most = 1) {
+  const without = (s: Shelf) => {
+    const near = s.near;
+    s.near = books.geometry(close ? s.run.filter(b => !close!.shown.has(b)) : s.run, SIZE, ppm, true);
+    if (web) once(s.near);
+    if (s.mesh.geometry === near) s.mesh.geometry = s.near;
+    near?.dispose();
+  };
+  if (close) {
+    // Where one looks: at a book, or at what is before one in a gallery.
+    const b = reader.at,
+      p = b
+        ? Finder.spine(b).at
+        : camera.position.clone().add(new THREE.Vector3(0, 0, -0.7).applyQuaternion(camera.quaternion)),
+      about = shelves.filter(s => s.box.distanceToPoint(p) < 1.2),
+      was = pieces;
+    if ((b || behind(camera.position) > 0) && close.look(p, dt, () => about.flatMap(s => s.run))) {
+      pieces = about.filter(s => s.run.some(b => close!.shown.has(b)));
+      for (const s of new Set([...was, ...pieces])) if (s.near) without(s);
+    }
+    close.mesh.visible = pieces.length > 0 && pieces.every(s => s.fine);
+  }
   for (const s of shelves) {
     const d = s.box.distanceToPoint(camera.position),
       fine = d < (s.fine ? VIEW.near + 2 : VIEW.near);
     if (fine && !s.near) {
       if (most-- <= 0) continue;
-      s.near = books.geometry(s.run, SIZE, ppm, true);
+      without(s);
     }
     if (fine !== s.fine) {
       s.fine = fine;
@@ -281,7 +322,7 @@ function detail(most = 1) {
     }
   }
 }
-const shelved = () => (shelves.length ? ends[shelves.length - 1]! : 0);
+const shelved = () => (printed ? ends[printed - 1]! : 0);
 
 // ---- What the reader does
 const VIEWS: Record<string, [number[], number[], number?]> = {
@@ -309,8 +350,7 @@ let pointed: Book | undefined,
   split = VIEW.split,
   tour = still ? -1 : 0,
   rest = 0,
-  title = 1,
-  drag: { x: number; y: number; far: number; line: boolean } | undefined;
+  title = 1;
 const any = () => list[Math.floor(Math.random() * list.length)]!;
 const visit = (b: Book, time?: number) => {
   pointed = b;
@@ -349,46 +389,27 @@ if (VIEW.book) {
 if (VIEW.find) search = { text: VIEW.find, list: finder.search(VIEW.find), at: 0 };
 
 const caster = new THREE.Raycaster(),
-  aim = (e: PointerEvent) =>
-    caster.setFromCamera(
-      new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2),
-      camera,
-    );
-const canvas = renderer.domElement,
-  online = (e: PointerEvent) => split > 0.01 && Math.abs(e.clientX - split * innerWidth) < 16;
+  /** The book at a point of the page. */
+  under = (x: number, y: number) => {
+    caster.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera);
+    return finder.pick(caster.ray);
+  };
+const canvas = renderer.domElement;
+/** The line of the comparison is taken before anything else. */
+let line: number | undefined;
 canvas.addEventListener("pointerdown", e => {
-  drag = { x: e.clientX, y: e.clientY, far: 0, line: online(e) };
+  if (split <= 0.01 || Math.abs(e.clientX - split * innerWidth) > 16) return;
+  line = e.pointerId;
+  e.preventDefault();
 });
 addEventListener("pointermove", e => {
-  if (drag) {
-    const dx = e.clientX - drag.x,
-      dy = e.clientY - drag.y;
-    drag.far += Math.abs(dx) + Math.abs(dy);
-    drag.x = e.clientX;
-    drag.y = e.clientY;
-    if (drag.line) compare = split = Math.max(0.03, Math.min(0.97, e.clientX / innerWidth));
-    else if (drag.far > 4) {
-      mine();
-      reader.turn(dx, dy);
-    }
-  } else if (!reader.flight && !reader.at && tour < 0) {
-    aim(e);
-    pointed = finder.pick(caster.ray);
-  }
+  if (e.pointerId === line) compare = split = Math.max(0.03, Math.min(0.97, e.clientX / innerWidth));
+  else if (!e.buttons && !reader.flight && !reader.at && tour < 0) pointed = under(e.clientX, e.clientY);
 });
-addEventListener("pointerup", e => {
-  if (drag && drag.far <= 4 && !drag.line) {
-    mine();
-    aim(e);
-    const b = finder.pick(caster.ray);
-    if (b && b !== reader.at) visit(b);
-    else if (reader.at) {
-      reader.back();
-      pointed = undefined;
-    }
-  }
-  drag = undefined;
-});
+for (const over of ["pointerup", "pointercancel"] as const)
+  addEventListener(over, e => {
+    if (e.pointerId === line) line = undefined;
+  });
 canvas.addEventListener(
   "wheel",
   e => {
@@ -411,13 +432,6 @@ const stage: Stage = {
   },
 };
 const hours = Object.keys(HOURS);
-web?.show({
-  hud: VIEW.hud ? hud.canvas : undefined,
-  ppm,
-  day: tomorrow,
-  book: () => (mine(), visit(any())),
-  touched: () => tour < 0,
-});
 addEventListener("keydown", e => {
   if (e.metaKey || e.ctrlKey) return;
   if (search) {
@@ -441,11 +455,8 @@ addEventListener("keydown", e => {
     return;
   }
   mine();
-  reader.keys.add(e.code);
-  if (/^(Key[WASDQE]|Arrow)/.test(e.code)) pointed = undefined;
   if (e.key === "/") {
     search = { text: "", list: [], at: 0 };
-    reader.keys.clear();
     e.preventDefault();
   } else if (e.code === "Space") visit(any());
   else if (e.key === "Escape") {
@@ -458,15 +469,25 @@ addEventListener("keydown", e => {
   else if (e.code === "KeyT") tomorrow();
   else if (/^Digit[1-4]$/.test(e.code)) at(hours[+e.code[5]! - 1]!);
 });
-addEventListener("keyup", e => reader.keys.delete(e.code));
-addEventListener("blur", () => reader.keys.clear());
+/** After the page's own keys: what is typed into the search is not for walking. */
+const controls = createWalkControls(canvas, {
+  tap(x, y) {
+    mine();
+    const b = under(x, y);
+    if (b && b !== reader.at) visit(b);
+    else if (reader.at) {
+      reader.back();
+      pointed = undefined;
+    }
+  },
+});
 
 /** How coarse the spines are at best in a process of 4 GiB. That is generous: it leaves out that the hall, the rays and the frame take 2.7 GiB. */
 let level = 0;
 while (spines.bytes / 4 ** level > 4 * 2 ** 30) level++;
 
 // ---- Every frame
-const view = web ? web.view(scene, camera, list) : pass(scene, camera);
+const view = web ? web.view(scene, camera, list, VIEW.voxels) : pass(scene, camera);
 if ("renderTarget" in view) view.renderTarget.texture.userData.threeRTMainView = true; // The engine does not look into Fn for it.
 const gauge = meter(view),
   pipeline = new THREE.RenderPipeline(
@@ -474,7 +495,7 @@ const gauge = meter(view),
     develop(beams(view, camera).mul(look.exposure), VIEW.hud && !web ? hud.node : undefined, VIEW.glow, gauge.node),
   );
 pipeline.outputColorTransform = false;
-let last = performance.now(),
+let last = 0,
   n = 0,
   clock = VIEW.from,
   used = held(),
@@ -485,19 +506,32 @@ let last = performance.now(),
   told = 0;
 const times: number[] = [];
 if (still || take) {
-  while (shelves.length < spines.layers) {
+  while (printed < spines.layers) {
     fill();
-    if (shelves.length % 8 === 0) await device.queue.onSubmittedWorkDone();
+    if (printed % 8 === 0) await device.queue.onSubmittedWorkDone();
   }
 }
+if ("compile" in view) {
+  if (!printed) fill(); // For the books' own shaders.
+  await view.compile(renderer);
+  lap("shaders");
+}
+web?.show({
+  hud: VIEW.hud ? hud.canvas : undefined,
+  ppm,
+  day: tomorrow,
+  book: () => (mine(), visit(any())),
+  touched: () => tour < 0,
+});
 renderer.setAnimationLoop(() => {
   const now = performance.now(),
-    dt = VIEW.step || Math.min(0.1, (now - last) / 1000);
+    dt = VIEW.step || Math.min(0.1, (now - (last || now)) / 1000);
   last = now;
   times.push(dt * 1000);
-  web?.pace(now, shelves.length === spines.layers);
+  web?.pace(now, printed === spines.layers);
+  web?.reading(!!reader.at);
   if (times.length > 120) times.shift();
-  for (let k = 0; k < VIEW.pace && shelves.length < spines.layers; k++) fill();
+  for (let k = 0; k < VIEW.pace && printed < spines.layers; k++) fill();
   clock += dt;
   if (take) {
     take.play(clock, stage);
@@ -508,13 +542,18 @@ renderer.setAnimationLoop(() => {
     guide.at(at, power);
     turn(take.day(clock), clock - BURST.t, BURST.at);
   } else {
+    const wish = controls.read(dt);
+    if (wish.move.x || wish.move.y || wish.rise) {
+      mine();
+      pointed = undefined;
+    } else if (wish.look.dx || wish.look.dy) mine();
     wander(dt);
-    reader.step(dt);
+    reader.step(dt, wish);
   }
   daylight(dt);
   show(dt);
   hold(dt);
-  detail(still ? 1e9 : 1);
+  detail(dt, still ? 1e9 : 1);
   if (n % 3 === 0) place.many[(n / 3) % place.many.length]!.update(camera.position);
   if (!n) for (const m of place.many) m.update(camera.position);
   // The eye gets used to the light: most of the way, so that a gallery stays dimmer than the court. Sooner to brightness than to the dark.
@@ -531,9 +570,9 @@ renderer.setAnimationLoop(() => {
   if (compare === 0 && split < 0.002) split = 0;
   books.budget.split.value = split;
   if (n % 15 === 0) [used, spare] = [held(), left()];
-  if (shelves.length === spines.layers) books.budget.mip.value = level;
+  if (printed === spines.layers) books.budget.mip.value = level;
   if (!take)
-    title = Math.max(0, title - (shelves.length === spines.layers && (tour < 0 || tour >= TOUR.length) ? dt / 1.5 : 0));
+    title = Math.max(0, title - (printed === spines.layers && (tour < 0 || tour >= TOUR.length) ? dt / 1.5 : 0));
   if (still) title = VIEW.view === "court" ? 1 : 0;
   const info = (b: Book) => ({ title: cat.titles[b.n]!, author: cat.authors[cat.author[b.n]!] ?? "" }),
     b = pointed,
@@ -541,7 +580,7 @@ renderer.setAnimationLoop(() => {
   hud.draw({
     bytes: used,
     left: spare,
-    spines: (spines.bytes * shelves.length) / spines.layers,
+    spines: (spines.bytes * printed) / spines.layers,
     full: spines.bytes,
     layers: spines.layers,
     size: SIZE,
@@ -553,6 +592,7 @@ renderer.setAnimationLoop(() => {
     ppm: [ppm / 2 ** level, ppm],
     find: search && { text: search.text, list: search.list.map(info), at: search.at },
     keys: tour < 0 && !take,
+    touch: inputScheme() === "touch",
     small: !level,
     title,
   });

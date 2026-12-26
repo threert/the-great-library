@@ -1,6 +1,7 @@
 // What stands in the hall for its readers: tables with lamps, chairs, open books, busts, and the names of the subjects.
 import * as THREE from "three/webgpu";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { shrink } from "./lean.ts";
 import { CASE_H, GALLERY, DEPTH, L, TIER, TIERS, W, type Case } from "./plan.ts";
 import { Kit, Many, type P2 } from "./kit.ts";
 import { hash } from "./rng.ts";
@@ -366,6 +367,7 @@ export async function furnish(
   M: Record<string, THREE.Material>,
   cases: Case[],
   many: Many[],
+  images: number,
 ): Promise<Light[]> {
   const lights: Light[] = [],
     loader = new GLTFLoader();
@@ -381,6 +383,12 @@ export async function furnish(
   const model = async (name: string, places: THREE.Matrix4[], change?: (m: THREE.MeshStandardMaterial) => void) => {
     const { scene: g } = await loader.loadAsync(`assets/models/${name}/${name}.gltf`);
     g.updateMatrixWorld(true);
+    const maps = new Set<THREE.Texture | null>();
+    g.traverse(o => {
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      for (const t of m ? [m.map, m.normalMap, m.roughnessMap, m.metalnessMap, m.aoMap] : []) maps.add(t);
+    });
+    await Promise.all([...maps].map(t => shrink(t, images)));
     g.traverse(o => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;

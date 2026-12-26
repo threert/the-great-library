@@ -10,7 +10,9 @@
     "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "noUncheckedIndexedAccess": true,
-    "noUnusedLocals": true
+    "noUnusedLocals": true,
+    "resolveJsonModule": true,
+    "paths": { "@threert/three/*": ["./engine/packages/three/src/*.ts"] }
   },
   "include": ["src"]
 }

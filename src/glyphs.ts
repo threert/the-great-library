@@ -47,6 +47,8 @@ export interface Glyphs {
   of(face: number, char: string): Glyph | undefined;
   pixels: Uint8Array<ArrayBuffer>;
   size: number;
+  /** All letters are printed: only their measures are left. */
+  free(): void;
 }
 
 export const faces = (base = "assets/fonts/") =>
@@ -117,5 +119,12 @@ export function glyphs(cat: Catalog): Glyphs {
     pixels = new Uint8Array(SIZE * SIZE);
   for (let i = 0; i < pixels.length; i++) pixels[i] = rgba[i * 4]!;
   canvas.width = canvas.height = 1;
-  return { of: (f, c) => maps[f]!.get(c) ?? maps[isHan(c.codePointAt(0)!) ? HAN : WIDE]!.get(c), pixels, size: SIZE };
+  return {
+    of: (f, c) => maps[f]!.get(c) ?? maps[isHan(c.codePointAt(0)!) ? HAN : WIDE]!.get(c),
+    pixels,
+    size: SIZE,
+    free() {
+      this.pixels = new Uint8Array(0);
+    },
+  };
 }
