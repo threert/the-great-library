@@ -1,6 +1,6 @@
 # The Great Library
 
-[中文](README.zh.md) · **[Open it in a browser](https://threert.github.io/the-great-library/)**
+[中文](README.zh.md) · **[Open it in a browser](https://library.threert.app)**
 
 A cast-iron library of five storeys with 78,572 books on its shelves, one for every text in Project Gutenberg's catalogue. Every spine has its own title, author, shelf mark, binding and wear, and all of them are in memory at once: 242 textures of 4096 × 4096, 10.08 GiB.
 
@@ -12,7 +12,13 @@ It is a three.js scene for [ThreeRT](https://github.com/meshy-dev/ThreeRT), whic
 |---|---|
 | ![A shelf of Lewis Carroll](docs/shelf.jpg) | ![A reading table at night](docs/night.jpg) |
 
-## Run it
+## Try it now
+
+[![A gallery in Chrome; at the upper right the page says how fine it made the spines for this computer](docs/browser.jpg)](https://library.threert.app)
+
+**[library.threert.app](https://library.threert.app)** runs the scene in Chrome on a computer. It makes the spines as fine as the memory of your machine suggests, and lights the hall without ray tracing ([how](#in-a-browser)). On ThreeRT the same code has ray-traced light and every spine at full resolution.
+
+## Run it on ThreeRT
 
 You need [Node](https://nodejs.org) 24, [Rust](https://rustup.rs), and a computer with hardware ray tracing and enough memory. It has been tested on one machine only: an Apple M5 with 32 GB, macOS.
 
@@ -64,13 +70,14 @@ Textures do not count towards that heap. The same Chrome showed this hall with a
 
 ## In a browser
 
-[threert.github.io/the-great-library](https://threert.github.io/the-great-library/) is the same code with other light, since a browser has no ray tracing: a shadow map for the sun, the lamps without shadows of their own, and the light thrown back followed through a grid of voxels (three.js's VXGI, changed to take hundreds of lamps). That is not baked either, so T works there too. It chooses between 256 and 1,024 pixels for a metre of spine by the memory that the browser reports, and says which it took; `?ppm=2048` asks for all.
+[library.threert.app](https://library.threert.app) is the same code with other light, since a browser has no ray tracing: a shadow map for the sun, the lamps without shadows of their own, and the light thrown back followed through a grid of voxels (three.js's VXGI, changed to take hundreds of lamps). That is not baked either, so T works there too. It chooses between 256 and 1,024 pixels for a metre of spine by the memory that the browser reports, and says which it took; `?ppm=2048` asks for all.
 
 It needs WebGPU with BC textures. Tested with Chrome 159 on the M5 only: 17 – 25 ms for a frame at 1080p, the longer ones while the light moves. Elsewhere, phones included, the page shows the film.
 
 ```sh
 node tools/web.ts --serve      # builds out/web and serves it on 127.0.0.1:8321
 tools/web-film.sh              # the film and the picture for links, from out/the-great-library.mp4
+tools/publish.sh               # puts it on library.threert.app, a Cloudflare Worker (web/wrangler.jsonc)
 ```
 
 ## How fast it is

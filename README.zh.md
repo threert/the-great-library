@@ -1,6 +1,6 @@
 # The Great Library
 
-[English](README.md) · **[在浏览器里打开](https://threert.github.io/the-great-library/)**
+[English](README.md) · **[在浏览器里打开](https://library.threert.app)**
 
 一座五层铸铁图书馆，架上有 78,572 册书，对应古登堡计划目录里的每一部文本。每条书脊都有自己的书名、作者、索书号、装帧和磨损，而且全部同时放在内存里：242 张 4096 × 4096 的贴图，共 10.08 GiB。
 
@@ -12,7 +12,13 @@
 |---|---|
 | ![刘易斯·卡罗尔的一格书架](docs/shelf.jpg) | ![夜里的阅览桌](docs/night.jpg) |
 
-## 运行
+## 现在就能试
+
+[![Chrome 里的一条回廊，右上角写着网页为这台电脑选了多细的书脊](docs/browser.jpg)](https://library.threert.app)
+
+**[library.threert.app](https://library.threert.app)** 在电脑上的 Chrome 里运行这个场景。它按机器的内存决定书脊印多细，照明不用光线追踪（[具体做法](#在浏览器里)）。同一份代码在 ThreeRT 上有光线追踪，书脊也全部是最高精度。
+
+## 在 ThreeRT 上运行
 
 需要 [Node](https://nodejs.org) 24、[Rust](https://rustup.rs)，以及支持硬件光追、内存足够的电脑。目前只在一台机器上测过：Apple M5、32 GB、macOS。
 
@@ -64,13 +70,14 @@ Chrome 给一个标签页的脚本约 4 GiB 的堆，网页自己改不了。`to
 
 ## 在浏览器里
 
-[threert.github.io/the-great-library](https://threert.github.io/the-great-library/) 是同一份代码，只换了光照，因为浏览器没有光线追踪：太阳用阴影贴图，灯没有各自的阴影，反弹光在体素网格里计算（three.js 的 VXGI，改成能容纳几百盏灯）。这同样不是烘焙，所以 T 键在网页里也有效。网页按浏览器报告的内存，在每米书脊 256 到 1,024 像素之间选择，并在画面上写明；`?ppm=2048` 可以要求全精度。
+[library.threert.app](https://library.threert.app) 是同一份代码，只换了光照，因为浏览器没有光线追踪：太阳用阴影贴图，灯没有各自的阴影，反弹光在体素网格里计算（three.js 的 VXGI，改成能容纳几百盏灯）。这同样不是烘焙，所以 T 键在网页里也有效。网页按浏览器报告的内存，在每米书脊 256 到 1,024 像素之间选择，并在画面上写明；`?ppm=2048` 可以要求全精度。
 
 需要支持 BC 贴图的 WebGPU。只在 M5 的 Chrome 159 上测过：1080p 一帧 17 – 25 毫秒，光在变化时偏慢。其他环境（包括手机）会改放影片。
 
 ```sh
 node tools/web.ts --serve      # 构建到 out/web，并在 127.0.0.1:8321 提供访问
 tools/web-film.sh              # 从 out/the-great-library.mp4 生成网页用的影片和链接配图
+tools/publish.sh               # 发布到 library.threert.app，即一个 Cloudflare Worker（web/wrangler.jsonc）
 ```
 
 ## 速度
