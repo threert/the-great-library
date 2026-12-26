@@ -60,7 +60,7 @@ Everything stays resident, so any book is sharp the moment you look at it, howev
 
 Chrome gives the scripts of a tab a heap of about 4 GiB, and no setting of the page changes that. `tools/heap.js` fills it with live numbers. On the Apple M5, Chrome 159 lost the tab between 3.5 and 4 GiB. ThreeRT ran the same file to its end at 7 GiB, with everything still there.
 
-Textures do not count towards that heap. The same Chrome showed this hall with all 10 GiB of spines (`?ppm=2048`), on this Mac with 32 GB. What a page lacks is the knowledge: it cannot ask what it takes itself, so it has to guess what is safe. A program on ThreeRT can ask (`ThreeRT.memory.footprint()`), and its owner decides what it may have.
+Textures do not count towards that heap. The same Chrome showed this hall with all 10 GiB of spines (`?ppm=2048`), on this Mac with 32 GB. What a page lacks is the knowledge: it cannot ask what it takes in all, the graphics memory included, so it has to guess what is safe. A program on ThreeRT can ask (`ThreeRT.memory.footprint()`), and its owner decides what it may have.
 
 ## In a browser
 
